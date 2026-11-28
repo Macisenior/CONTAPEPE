@@ -1,0 +1,132 @@
+import { collection, doc, getDocFromServer, getDocsFromServer, runTransaction } from 'firebase/firestore'
+import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage'
+import { openDB } from 'idb'
+import { db, storage } from './firebase.js'
+import { asDataUrl, resizePhoto } from './photos.js'
+
+export function openLocalStore(namespace) {
+  const database = openDB('contapepe-v2', 1, {
+    upgrade(instance) { instance.createObjectStore('local') },
+  })
+  return {
+    async get(key) { return (await database).get('local', [namespace, key]) },
+    async put(key, value) { return (await database).put('local', value, [namespace, key]) },
+    async commit(transform, draftKey) {
+      const transaction = (await database).transaction('local', 'readwrite')
+      const key = [namespace, 'workspace']
+      const value = transform(await transaction.store.get(key))
+      await transaction.store.put(value, key)
+      if (draftKey) await transaction.store.delete([namespace, draftKey])
+      await transaction.done
+      return value
+    },
+  }
+}
+
+export async function uploadWork(uid, operation) {
+  const { id, work, base, token } = operation
+  const reference = doc(db, 'users', uid, 'works', id)
+  const previous = (await getDocFromServer(reference)).data()
+  if (previous?.revision === token) return previous
+  checkRevision(previous, base)
+  const rooms = []
+  for (const room of work?.rooms ?? []) {
+    const photos = []
+    for (const photo of room.photos) {
+      const existing = previous?.rooms?.find(({ id }) => id === room.id)?.photos
+        .find(({ id }) => id === photo.id)
+      if (existing?.path) {
+        photos.push({ id: photo.id, name: photo.name, path: existing.path })
+        continue
+      }
+      const path = `users/${uid}/works/${id}/${room.id}/${photo.id}--${token}`
+      const original = await (await fetch(photo.dataUrl)).blob()
+      const full = await resizePhoto(original, 1600, .82)
+      const thumb = await resizePhoto(full, 360, .72)
+      await uploadBytes(ref(storage, `${path}/full.jpg`), full, { contentType: 'image/jpeg' })
+      await uploadBytes(ref(storage, `${path}/thumb.jpg`), thumb, { contentType: 'image/jpeg' })
+      photos.push({ id: photo.id, name: photo.name, path })
+    }
+    rooms.push({ ...room, photos })
+  }
+  const result = work ? { ...work, rooms, revision: token } : { id, deleted: true, revision: token }
+  await writeWorkRevision(db, reference, result, base)
+  return result
+}
+
+function checkRevision(previous, base) {
+  if ((previous?.revision ?? null) !== base) {
+    const error = new Error('La obra cambió en otro dispositivo. Conserva una copia de tus cambios antes de resolver el conflicto.')
+    error.code = 'contapepe/conflict'
+    throw error
+  }
+}
+
+export async function writeWorkRevision(database, reference, result, base) {
+  await runTransaction(database, async (transaction) => {
+    const previous = (await transaction.get(reference)).data()
+    if (previous?.revision === result.revision) return
+    checkRevision(previous, base)
+    transaction.set(reference, { ...result, retiredPhotos: retiredPhotoPaths(previous, result) })
+  })
+}
+
+function photoPaths(work) {
+  return new Set((work?.rooms ?? []).flatMap((room) => room.photos ?? [])
+    .map((photo) => photo.path).filter(Boolean))
+}
+
+export function retiredPhotoPaths(previous, next) {
+  const active = photoPaths(next)
+  const candidates = new Set([...(previous?.retiredPhotos ?? []), ...photoPaths(previous)])
+  return [...candidates].filter((path) => !active.has(path))
+}
+
+export async function cleanRetiredPhotos(database, reference, work, removeFile) {
+  const active = photoPaths(work)
+  const prefix = reference.path + '/'
+  const completed = []
+  for (const path of work.retiredPhotos ?? []) {
+    if (typeof path !== 'string' || !path.startsWith(prefix) || active.has(path)) continue
+    const segments = path.slice(prefix.length).split('/')
+    if (segments.length !== 2 || !segments.every((segment) => /^[\w.-]+$/.test(segment) && segment !== '.' && segment !== '..')) continue
+    for (const variant of ['full.jpg', 'thumb.jpg']) {
+      try {
+        await removeFile(`${path}/${variant}`)
+      } catch (error) {
+        if (error.code !== 'storage/object-not-found') throw error
+      }
+    }
+    completed.push(path)
+  }
+  if (!completed.length) return
+  await runTransaction(database, async (transaction) => {
+    const latest = (await transaction.get(reference)).data()
+    if (!latest) return
+    transaction.update(reference, {
+      retiredPhotos: (latest.retiredPhotos ?? []).filter((path) => !completed.includes(path)),
+    })
+  })
+}
+
+export async function downloadWorks(uid, known = []) {
+  const snapshot = await getDocsFromServer(collection(db, 'users', uid, 'works'))
+  return Promise.all(snapshot.docs.map(async (document) => {
+    const work = document.data()
+    if (work.retiredPhotos?.length) {
+      await cleanRetiredPhotos(db, document.ref, work, (path) => deleteObject(ref(storage, path)))
+    }
+    delete work.retiredPhotos
+    const cached = known.find((item) => item.id === work.id && item.revision === work.revision)
+    if (cached || work.deleted) return cached || work
+    const rooms = await Promise.all(work.rooms.map(async (room) => ({
+      ...room,
+      photos: await Promise.all(room.photos.map(async (photo) => ({
+        ...photo,
+        dataUrl: await asDataUrl(await getBlob(ref(storage, `${photo.path}/full.jpg`))),
+        thumbnail: await asDataUrl(await getBlob(ref(storage, `${photo.path}/thumb.jpg`))),
+      }))),
+    })))
+    return { ...work, rooms }
+  }))
+}

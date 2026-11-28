@@ -1,0 +1,55 @@
+name: Publicar CONTAPEPE en GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contapepe-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Compilar para Pages
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: contapepe
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_AUTHORIZED_UID: ${{ vars.VITE_FIREBASE_AUTHORIZED_UID }}
+        run: |
+          : "${VITE_FIREBASE_API_KEY:?Falta VITE_FIREBASE_API_KEY}"
+          : "${VITE_FIREBASE_AUTH_DOMAIN:?Falta VITE_FIREBASE_AUTH_DOMAIN}"
+          : "${VITE_FIREBASE_STORAGE_BUCKET:?Falta VITE_FIREBASE_STORAGE_BUCKET}"
+          : "${VITE_FIREBASE_APP_ID:?Falta VITE_FIREBASE_APP_ID}"
+          : "${VITE_FIREBASE_AUTHORIZED_UID:?Falta VITE_FIREBASE_AUTHORIZED_UID}"
+          npm run build -- --mode pages
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/works/{workId}/{roomId}/{photoId}/{variant} {
+      function authorized() {
+        return request.auth != null && request.auth.uid == uid &&
+          uid == 'REEMPLAZAR_UID_AUTORIZADO';
+      }
+      function photoVariant() {
+        return variant == 'full.jpg' || variant == 'thumb.jpg';
+      }
+      allow get: if authorized() && photoVariant();
+      allow create, update: if authorized() &&
+        photoVariant() &&
+        request.resource.contentType == 'image/jpeg' &&
+        request.resource.size < 3 * 1024 * 1024;
+      allow delete: if authorized() && photoVariant();
+    }
+  }
+}
