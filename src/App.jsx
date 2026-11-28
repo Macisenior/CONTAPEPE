@@ -10,7 +10,7 @@ const SECTIONS = [
   { id: 'budgets', title: 'Presupuestos', description: 'Prepara y organiza tus presupuestos.', icon: 'document' },
   { id: 'projects', title: 'Obras y clientes', description: 'Centraliza tus obras y datos de clientes.', icon: 'building', active: true },
   { id: 'treyder', title: 'Treyder', description: 'Próximamente: preparación de exportaciones.', icon: 'transfer' },
-  { id: 'settings', title: 'Configuración', description: 'Adapta CONTAPEPE a tu forma de trabajar.', icon: 'settings' },
+  { id: 'settings', title: 'Configuración', description: 'Gestiona tus copias de seguridad e importa obras.', icon: 'settings', active: true },
 ]
 
 function Icon({ name, size = 24 }) {
@@ -114,7 +114,7 @@ function RoomEditor({ room, rooms, onChange, onDelete, onPhotoPending, onPhotoEr
   </article>
 }
 
-function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList, leaveGuard }) {
+function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList, leaveGuard, cloudEnabled }) {
   const [work, setWork] = useState(() => recovered?.work ?? initialWork ?? createWork())
   const [notice, setNotice] = useState(recovered ? 'Borrador recuperado.' : '')
   const [draft, setDraft] = useState(() => recovered?.draft ?? createRoom(''))
@@ -208,7 +208,9 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
     <div className="save-bar">
       <div>
         {notice && <p className="notice" role="status">{notice}</p>}
-        <small>{pendingPhotos ? 'Preparando fotografías…' : 'Los datos y fotografías se guardan en este navegador.'}</small>
+        <small>{pendingPhotos ? 'Preparando fotografías…' : cloudEnabled
+          ? 'Las medidas y fotos se guardan en este dispositivo y se sincronizan con Firebase al haber conexión.'
+          : 'Las medidas y fotos se guardan en este dispositivo. La sincronización está desactivada en modo local.'}</small>
       </div>
       <div className="save-actions">
         <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={() => save(false)}>Guardar y siguiente estancia</button>
@@ -226,7 +228,7 @@ function WorksList({ works, query, onSearch, onOpen, onNew, onDelete, notice }) 
 
   return <main className="measurement-main works-page">
       <div className="page-heading">
-        <div><span className="eyebrow">ARCHIVO LOCAL</span><h1>Obras y clientes</h1></div>
+        <div><span className="eyebrow">ARCHIVO DE OBRAS</span><h1>Obras y clientes</h1></div>
         <button className="primary-button" onClick={onNew}><Icon name="plus" size={20}/> Nueva obra</button>
       </div>
       <label className="field work-search">
@@ -260,9 +262,30 @@ function WorksList({ works, query, onSearch, onOpen, onNew, onDelete, notice }) 
     </main>
 }
 
+function Settings({ onBackup, onRestore, onImport }) {
+  return <main className="measurement-main">
+    <div className="page-heading"><h1>Configuración</h1></div>
+    <section className="room-card" aria-labelledby="backup-heading">
+      <h2 id="backup-heading">Copias de seguridad</h2>
+      <div className="backup-actions">
+        <button className="saved-button" onClick={onBackup}>Descargar copia</button>
+        <label className="field">
+          <span>Restaurar copia</span>
+          <input type="file" accept=".json,application/json" onChange={(event) => {
+            const file = event.target.files[0]
+            if (file) onRestore(file)
+            event.target.value = ''
+          }}/>
+        </label>
+        <button className="saved-button" onClick={onImport}>Importar obras de la fase anterior</button>
+      </div>
+    </section>
+  </main>
+}
+
 function readRoute() {
   const [page, id] = location.hash.slice(2).split('/')
-  return { page: ['projects', 'measurements'].includes(page) ? page : 'home', id: id || null }
+  return { page: ['projects', 'measurements', 'settings'].includes(page) ? page : 'home', id: id || null }
 }
 
 function DraftEditor({ store, initialWork, routeId, ...props }) {
@@ -370,19 +393,13 @@ export default function App({ namespace, uid, onLogout }) {
         onClick={() => navigate('measurements', { work: lastWork })}>Continuar última obra</button></div>}
       <Home onOpen={navigate}/>
     </>}
-    {workspace.ready && page === 'projects' && <>
-      <div className="workspace-state backup-actions">
-        <button className="saved-button" onClick={backup}>Descargar copia</button>
-        <label className="saved-button">Restaurar copia<input type="file" accept=".json,application/json"
-          onChange={(event) => { const file = event.target.files[0]; if (file) restore(file); event.target.value = '' }}/></label>
-        <button className="saved-button" onClick={() => restore()}>Importar obras de la fase anterior</button>
-      </div>
+    {workspace.ready && page === 'settings' && <Settings onBackup={backup} onRestore={restore} onImport={() => restore()}/>}
+    {workspace.ready && page === 'projects' &&
       <WorksList works={works} query={query} onSearch={setQuery}
         onOpen={(work) => navigate('measurements', { work })} onNew={() => navigate('measurements')}
-        onDelete={removeWork}/>
-    </>}
+        onDelete={removeWork}/>}
     {workspace.ready && page === 'measurements' && <DraftEditor key={id || 'new'} routeId={id}
-      initialWork={works.find((work) => work.id === id)} store={workspace.store} leaveGuard={leaveGuard}
+      initialWork={works.find((work) => work.id === id)} store={workspace.store} leaveGuard={leaveGuard} cloudEnabled={Boolean(uid)}
       onList={() => navigate('projects')} onSaved={async (work, finish, draftKey) => {
         const saved = await workspace.commit([{ id: work.id, work }], draftKey)
         if (finish) {
