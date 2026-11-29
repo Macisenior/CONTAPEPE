@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { budgetChoices, budgetId, createBudget, GEOMETRIES, lineGeometry, lineMode, MODES, valueLine } from './data/budgets.js'
 import { normalizeDecimal } from './data/decimals.js'
+import { buildBudgetPdf } from './data/budgetPdf.js'
+import hizLogo from './assets/hiz.png?inline'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
@@ -22,7 +24,7 @@ const PDF_FORMATS = {
 function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) {
   const [pdfPreview, setPdfPreview] = useState(null)
   const [pdfFormat, setPdfFormat] = useState('simple')
-  const [generatingPdf, setGeneratingPdf] = useState(false)
+  const [sharingPdf, setSharingPdf] = useState(false)
   useEffect(() => () => {
     if (pdfPreview) URL.revokeObjectURL(pdfPreview)
   }, [pdfPreview])
@@ -59,15 +61,29 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
   const invalid = !normalizeDecimal(budget.rate) ||
     budget.lines.some((line) => numericFields.some((field) => normalizeDecimal(line[field]) === null))
 
-  async function generatePdf() {
-    setGeneratingPdf(true)
+  const pdfDisabled = sharingPdf || saving || invalid || total.pending || !budget.lines.some((line) => line.included)
+
+  async function generatePdf(share = false) {
     try {
-      const { buildBudgetPdf } = await import('./data/budgetPdf.js')
-      setPdfPreview(URL.createObjectURL(buildBudgetPdf(budget, new Date(), pdfFormat).output('blob')))
+      const blob = buildBudgetPdf(budget, new Date(), pdfFormat, hizLogo).output('blob')
+      if (share) {
+        const file = new File([blob], 'presupuesto-hiz.pdf', { type: 'application/pdf' })
+        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+          setSharingPdf(true)
+          try {
+            await navigator.share({ files: [file] })
+            return
+          } catch (error) {
+            if (error.name === 'AbortError') return
+          }
+        }
+        setNotice('Puedes usar «Descargar PDF» para adjuntarlo en WhatsApp.')
+      }
+      setPdfPreview(URL.createObjectURL(blob))
     } catch {
       setNotice('No se pudo generar el PDF. Inténtalo de nuevo.')
     } finally {
-      setGeneratingPdf(false)
+      setSharingPdf(false)
     }
   }
 
@@ -180,17 +196,15 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
       </div>
       <div className="save-actions">
         <label className="field"><span>Formato del PDF</span>
-          <select value={pdfFormat} disabled={generatingPdf} onChange={(event) => {
+          <select value={pdfFormat} disabled={sharingPdf} onChange={(event) => {
             setPdfPreview(null)
             setPdfFormat(event.target.value)
           }}>
             {Object.entries(PDF_FORMATS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
-        <button className="saved-button" onClick={generatePdf}
-          disabled={generatingPdf || saving || invalid || total.pending || !budget.lines.some((line) => line.included)}>
-          {generatingPdf ? 'Generando…' : 'Generar PDF'}
-        </button>
+        <button className="saved-button" onClick={() => generatePdf()} disabled={pdfDisabled}>Generar PDF</button>
+        <button className="saved-button" onClick={() => generatePdf(true)} disabled={pdfDisabled}>Compartir PDF</button>
         <button className="primary-button" disabled={saving || invalid || !dirty} onClick={save}>Guardar borrador</button>
       </div>
     </section>

@@ -35,7 +35,7 @@ export function budgetPdfRows(budget) {
   return { rooms, groups: [...grouped.values()], total: rooms.reduce((sum, row) => sum + row.cents, 0) }
 }
 
-export function buildBudgetPdf(budget, date = new Date(), format = 'simple') {
+export function buildBudgetPdf(budget, date = new Date(), format = 'simple', logo) {
   const pdf = new jsPDF({ format: 'a4', unit: 'mm', compress: true })
   pdf.setProperties({ title: 'Presupuesto HIZ', author: 'HIZ' })
   const { rooms, groups, total } = budgetPdfRows(budget)
@@ -51,7 +51,11 @@ export function buildBudgetPdf(budget, date = new Date(), format = 'simple') {
   function header() {
     pdf.setFillColor(green)
     pdf.rect(0, 0, 210, 25, 'F')
-    text('HIZ', 16, 16, { size: 23, bold: true, color: '#d5ed94' })
+    if (logo) {
+      const { width, height } = pdf.getImageProperties(logo)
+      const scale = 18 / Math.max(width, height)
+      pdf.addImage(logo, 'PNG', 16, (25 - height * scale) / 2, width * scale, height * scale, 'hiz')
+    }
     text('Presupuesto', 194, 11, { size: 17, bold: true, color: '#ffffff', align: 'right' })
     text(issued, 194, 18, { size: 9, color: '#ffffff', align: 'right' })
     y = 35
