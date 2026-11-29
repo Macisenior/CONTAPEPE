@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from 'react'
-import { createBudget, MODES, valueLine } from './data/budgets.js'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { budgetChoices, budgetId, createBudget, MODES, valueLine } from './data/budgets.js'
 import { normalizeDecimal } from './data/decimals.js'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
@@ -13,7 +13,7 @@ function Decimal({ label, value, onChange, placeholder }) {
   </label>
 }
 
-function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard }) {
+function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) {
   const [budget, setBudget] = useState(initial)
   const [baseline, setBaseline] = useState(persisted ? initial : null)
   const [saving, setSaving] = useState(false)
@@ -55,14 +55,23 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard }) {
       setBudget(saved)
       setBaseline(saved)
       setNotice('Borrador guardado en este dispositivo.')
-    } catch {
-      setNotice('No se pudo guardar el borrador. Los cambios siguen abiertos.')
+    } catch (error) {
+      setNotice(error.code === 'contapepe/conflict'
+        ? 'El presupuesto cambió. Tus cambios siguen abiertos. Vuelve a abrir el borrador para consultar la versión guardada.'
+        : 'No se pudo guardar el borrador. Los cambios siguen abiertos.')
     } finally { setSaving(false) }
   }
 
   return <>
     <div className="page-heading"><h1>Presupuesto</h1>
-      <button className="saved-button" onClick={() => leaveGuard.current?.() !== false && onBack()}>Volver a borradores</button>
+      <div className="save-actions">
+        {baseline && source && <button className="saved-button" disabled={saving} onClick={() => {
+          if (!window.confirm('¿Rehacer el presupuesto con las mediciones actuales de la obra? Se sustituirá al guardar el nuevo borrador.')) return
+          setBudget({ ...createBudget(source), id: baseline.id, revision: baseline.revision })
+          setNotice('Presupuesto preparado de nuevo. Guarda el borrador para sustituir el anterior.')
+        }}>Rehacer presupuesto</button>}
+        <button className="saved-button" onClick={() => leaveGuard.current?.() !== false && onBack()}>Volver a borradores</button>
+      </div>
     </div>
     <fieldset className="measurement-fields" disabled={saving}>
       <section className="budget-header">
@@ -91,9 +100,10 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard }) {
               </summary>
               <div className="budget-fields">
                 <label className="field"><span>Modalidad de valoración</span>
-                  <select value={line.mode} onChange={(event) => updateLine(line.id, 'mode', event.target.value)}>
+                  <select className="budget-mode" value={line.mode} onChange={(event) => updateLine(line.id, 'mode', event.target.value)}>
                     {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </select>
+                  <small className="budget-mode-label">{MODES[line.mode]}</small>
                 </label>
                 {line.mode !== 'hours' && field('rate', 'Precio de estancia (€/m²)', 'Precio general')}
                 {walls && line.mode !== 'shared' && field('wallRate', 'Precio de paredes (€/m²)', 'Precio de estancia o general')}
@@ -124,18 +134,57 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard }) {
   </>
 }
 
-export default function Budgets({ works, workspace, leaveGuard }) {
-  const [workId, setWorkId] = useState('')
+export default function Budgets({ works, workspace, leaveGuard, initialWorkId }) {
+  const [workId, setWorkId] = useState(initialWorkId ?? '')
   const [active, setActive] = useState(null)
+  const [resolveId, setResolveId] = useState(null)
+  const [openFromWork, setOpenFromWork] = useState(Boolean(initialWorkId))
+  const [resolving, setResolving] = useState(false)
+  const [notice, setNotice] = useState('')
   const selected = works.find((work) => work.id === workId)
+  const groups = [...new Set(workspace.items.map((item) => item.workId))]
+  const current = budgetChoices(workspace.items, workId)
+  const checking = ['Comprobando sincronización…', 'Sincronizando…'].includes(workspace.status)
+  useEffect(() => {
+    if (!openFromWork || checking) return
+    setOpenFromWork(false)
+    if (current.choices.length > 1) setResolveId(workId)
+    else setActive(current.choices[0] ?? (selected ? createBudget(selected) : null))
+  }, [openFromWork, checking, current.choices, selected, workId])
+  const duplicates = budgetChoices(workspace.items, resolveId).choices
+  const persist = (draft) => {
+    const id = budgetId(draft.workId)
+    const record = { ...draft, id }
+    if (draft.id !== id || record.revision === undefined) delete record.revision
+    return workspace.commit([{ id, work: record }])
+  }
+  function open(id, source) {
+    const { choices } = budgetChoices(workspace.items, id)
+    setNotice('')
+    setResolveId(choices.length > 1 ? id : null)
+    if (choices.length === 1) setActive(choices[0])
+    if (!choices.length && source) setActive(createBudget(source))
+  }
+  async function keep(draft) {
+    if (resolving || !window.confirm('¿Conservar este borrador como presupuesto activo? Los demás quedarán archivados.')) return
+    setResolving(true)
+    try {
+      setActive(await persist({ ...draft, updatedAt: new Date().toISOString() }))
+      setResolveId(null)
+    } catch {
+      setNotice('No se pudo activar el borrador. Actualiza la sincronización antes de reintentar.')
+    } finally { setResolving(false) }
+  }
   return <main className="measurement-main budget-page">
     <div className="workspace-state">
       <span role="status">Presupuestos · {workspace.status}{workspace.pending ? ` · ${workspace.pending} pendientes` : ''}</span>
       <button className="text-button" onClick={workspace.retry}>Comprobar sincronización</button>
     </div>
+    {notice && <p role="status">{notice}</p>}
     {active ? <BudgetForm key={active.id} initial={active} leaveGuard={leaveGuard}
+      source={works.find((work) => work.id === active.workId)}
       persisted={workspace.items.some(({ id }) => id === active.id)}
-      onBack={() => setActive(null)} onSave={(work) => workspace.commit([{ id: work.id, work }])}/> : <>
+      onBack={() => setActive(null)} onSave={persist}/> : <>
       <div className="page-heading"><h1>Presupuestos</h1></div>
       <div className="budget-picker">
         <label className="field"><span>Obra para presupuestar</span>
@@ -144,14 +193,33 @@ export default function Budgets({ works, workspace, leaveGuard }) {
             {works.map((work) => <option key={work.id} value={work.id}>{work.client}{work.address ? ` · ${work.address}` : ''}</option>)}
           </select>
         </label>
-        <button className="primary-button" disabled={!selected || !workspace.ready}
-          onClick={() => setActive(createBudget(selected))}>Nuevo presupuesto</button>
+        <button className="primary-button" disabled={!selected || !workspace.ready || checking}
+          onClick={() => open(workId, selected)}>{current.choices.length ? 'Abrir presupuesto' : 'Nuevo presupuesto'}</button>
       </div>
+      {duplicates.length > 1 && <section className="room-card">
+        <h2>Elige el borrador que quieres conservar</h2>
+        <p>Los demás quedarán archivados con sus datos.</p>
+        <div className="room-list">{duplicates.map((draft) => <div key={draft.id}>
+          <p>{draft.client} · {new Date(draft.updatedAt).toLocaleString('es-ES')} · {money.format(
+            draft.lines.filter((line) => line.included).reduce((sum, line) => sum + valueLine(line, draft.rate).cents, 0) / 100)}</p>
+          <button className="saved-button" disabled={resolving} onClick={() => keep(draft)}>Conservar este borrador</button>
+        </div>)}</div>
+      </section>}
       <h2>Borradores guardados</h2>
       <div className="room-list">
-        {workspace.items.map((item) => <button className="saved-button budget-draft" key={item.id} onClick={() => setActive(item)}>
-          <strong>{item.client}</strong><span>{item.address} · {new Date(item.updatedAt).toLocaleString('es-ES')}</span>
-        </button>)}
+        {groups.map((id) => {
+          const { choices, archived } = budgetChoices(workspace.items, id)
+          const [item] = choices
+          return <div key={id}>
+            <button className="saved-button budget-draft" onClick={() => open(id)}>
+              <strong>{item.client}</strong><span>{item.address} · {new Date(item.updatedAt).toLocaleString('es-ES')}</span>
+              {choices.length > 1 && <span>{choices.length} borradores por revisar</span>}
+            </button>
+            {archived.length > 0 && <details><summary>Borradores archivados ({archived.length})</summary>
+              {archived.map((draft) => <p key={draft.id}>{new Date(draft.updatedAt).toLocaleString('es-ES')} · {draft.lines.length} estancias · {money.format(Number(normalizeDecimal(draft.rate)))} / m²</p>)}
+            </details>}
+          </div>
+        })}
         {!workspace.items.length && workspace.ready && <p>Aún no hay borradores guardados.</p>}
       </div>
     </>}

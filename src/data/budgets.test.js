@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { createBudget, valueLine } from './budgets.js'
+import { budgetChoices, createBudget, valueLine } from './budgets.js'
 import { openLocalStore } from './cloudWorks.js'
 
 const work = {
@@ -9,6 +9,17 @@ const work = {
     { id: 'salon', type: 'Salón', width: '3,5', length: '4', height: '2,5', hours: '2', photos: [] },
   ],
 }
+
+test('identifica duplicados antiguos y conserva sus registros al activar uno', () => {
+  const first = { ...createBudget(work), id: 'first' }
+  const second = { ...first, id: 'second', rate: '12' }
+  assert.deepEqual(budgetChoices([first, second], work.id).choices, [first, second])
+  const active = { ...second, id: createBudget(work).id }
+  assert.deepEqual(budgetChoices([first, second, active], work.id), {
+    choices: [active], archived: [first, second],
+  })
+  assert.equal(createBudget(work).id, active.id)
+})
 
 test('valora superficies brutas y solo añade horas expresamente', () => {
   const budget = createBudget(work)

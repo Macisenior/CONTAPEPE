@@ -109,16 +109,25 @@ export function useWorkspace(namespace, uid, entity = 'works') {
       return { id, work: work && { ...work, revision: token }, base: base ?? work?.revision ?? null, token }
     })
     await change((value) => {
+      if (entity === 'budgets') {
+        for (const operation of operations) {
+          const existing = value.queue.findLast((item) => item.id === operation.id)?.work ??
+            value.remote.find((item) => item.id === operation.id)
+          if ((existing?.revision ?? null) !== operation.base || (existing && !existing.revision)) {
+            throw Object.assign(new Error('El presupuesto cambió.'), { code: 'contapepe/conflict' })
+          }
+        }
+      }
       if (!uid) {
         const local = new Map(value.remote.map((work) => [work.id, work]))
-        for (const { id, work } of changes) work ? local.set(id, work) : local.delete(id)
+        for (const { id, work } of entity === 'budgets' ? operations : changes) work ? local.set(id, work) : local.delete(id)
         return { ...value, remote: [...local.values()], lastId: changes.at(-1)?.work?.id ?? value.lastId }
       }
       const queue = [...value.queue, ...operations]
       return { ...value, queue, lastId: changes.at(-1)?.work?.id ?? value.lastId }
     }, draftKey)
     retry()
-    return uid ? operations.at(-1)?.work : changes.at(-1)?.work
+    return uid || entity === 'budgets' ? operations.at(-1)?.work : changes.at(-1)?.work
   }
 
   async function importWorks(records) {

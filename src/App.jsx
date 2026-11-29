@@ -134,7 +134,7 @@ function RoomEditor({ room, rooms, onChange, onDelete, onPhotoPending, onPhotoEr
   </article>
 }
 
-function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList, leaveGuard, cloudEnabled }) {
+function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList, onBudget, leaveGuard, cloudEnabled }) {
   const [work, setWork] = useState(() => recovered?.work ?? initialWork ?? createWork())
   const [notice, setNotice] = useState(recovered ? 'Borrador recuperado.' : '')
   const [draft, setDraft] = useState(() => recovered?.draft ?? createRoom(''))
@@ -208,7 +208,10 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
   return <main className="measurement-main">
     <div className="page-heading">
       <div><span className="eyebrow">MEDICIONES</span><h1>{isExisting ? 'Ficha de obra' : 'Mediciones de obra'}</h1></div>
-      <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={onList}><Icon name="building" size={20}/> Obras y clientes</button>
+      <div className="save-actions">
+        {initialWork && <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={() => onBudget(initialWork)}><Icon name="document" size={20}/> Presupuesto</button>}
+        <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={onList}><Icon name="building" size={20}/> Obras y clientes</button>
+      </div>
     </div>
     <fieldset className="measurement-fields" disabled={saving}>
     {isExisting ? <section className="work-overview">
@@ -438,7 +441,7 @@ export default function App({ namespace, uid, onLogout }) {
         onClick={() => navigate('measurements', { work: lastWork })}>Continuar última obra</button></div>}
       <Home onOpen={navigate}/>
     </>}
-    {workspace.ready && page === 'budgets' && <Budgets works={works} workspace={budgets} leaveGuard={leaveGuard}/>}
+    {workspace.ready && budgets.ready && page === 'budgets' && <Budgets key={id ?? 'list'} initialWorkId={id} works={works} workspace={budgets} leaveGuard={leaveGuard}/>}
     {workspace.ready && page === 'settings' && <Settings onBackup={backup} onRestore={restore} onImport={() => restore()}/>}
     {workspace.ready && page === 'projects' &&
       <WorksList works={works} query={query} onSearch={setQuery}
@@ -446,7 +449,7 @@ export default function App({ namespace, uid, onLogout }) {
         onDelete={removeWork}/>}
     {workspace.ready && page === 'measurements' && <DraftEditor key={id || 'new'} routeId={id}
       initialWork={works.find((work) => work.id === id)} store={workspace.store} leaveGuard={leaveGuard} cloudEnabled={Boolean(uid)}
-      onList={() => navigate('projects')} onSaved={async (work, finish, draftKey) => {
+      onBudget={(work) => navigate('budgets', { work })} onList={() => navigate('projects')} onSaved={async (work, finish, draftKey) => {
         const saved = await workspace.commit([{ id: work.id, work }], draftKey)
         if (finish) {
           setQuery('')

@@ -1,5 +1,14 @@
 import { normalizeDecimal } from './decimals.js'
-import { createId, roomLabel } from './works.js'
+import { roomLabel } from './works.js'
+
+export const budgetId = (workId) => `work-${workId}`
+
+export function budgetChoices(items, workId) {
+  const drafts = items.filter((item) => item.workId === workId)
+  const active = drafts.find((item) => item.id === budgetId(workId))
+  return active ? { choices: [active], archived: drafts.filter((item) => item !== active) }
+    : { choices: drafts, archived: [] }
+}
 
 export const MODES = {
   shared: 'Paredes y techo · mismo precio',
@@ -11,7 +20,7 @@ export const MODES = {
 
 export function createBudget(work) {
   return {
-    id: createId(), workId: work.id, client: work.client, address: work.address ?? '',
+    id: budgetId(work.id), workId: work.id, client: work.client, address: work.address ?? '',
     rate: '6', updatedAt: new Date().toISOString(),
     lines: work.rooms.map((room) => ({
       id: room.id, label: roomLabel(room, work.rooms), type: room.type,
