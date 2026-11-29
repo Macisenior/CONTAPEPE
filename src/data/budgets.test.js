@@ -10,6 +10,26 @@ const work = {
   ],
 }
 
+test('una fachada guardada se calcula por ancho y alto y admite horas y descuentos', () => {
+  const line = {
+    type: 'Fachada', mode: 'shared', width: '25', length: '', height: '10',
+    wallRate: '10', hours: '5', hourlyRate: '25', addHours: true,
+  }
+  assert.deepEqual(valueLine(line, '6'), {
+    walls: 250, ceiling: null, area: 250, hours: 5, cents: 262500, errors: [],
+  })
+  assert.equal(valueLine({ ...line, length: '8', wallDeduction: '2,5' }, '6').cents, 260000)
+  assert.equal(valueLine({ ...line, mode: 'hours' }, '6').cents, 12500)
+})
+
+test('permite elegir techo sin alto o superficie vertical sin largo para otros trabajos', () => {
+  const [line] = createBudget(work).lines
+  const ceiling = valueLine({ ...line, geometry: 'ceiling', height: '', ceilingDeduction: '2' }, '6')
+  assert.deepEqual(ceiling, { walls: null, ceiling: 14, area: 12, hours: 0, cents: 7200, errors: [] })
+  const vertical = valueLine({ ...line, geometry: 'vertical', length: '' }, '6')
+  assert.deepEqual(vertical, { walls: 8.75, ceiling: null, area: 8.75, hours: 0, cents: 5250, errors: [] })
+})
+
 test('identifica duplicados antiguos y conserva sus registros al activar uno', () => {
   const first = { ...createBudget(work), id: 'first' }
   const second = { ...first, id: 'second', rate: '12' }

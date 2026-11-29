@@ -18,6 +18,24 @@ export const MODES = {
   hours: 'Solo horas de trabajo',
 }
 
+export const GEOMETRIES = {
+  room: 'Habitación completa',
+  vertical: 'Fachada o pared individual',
+  ceiling: 'Techo',
+}
+
+export function lineGeometry(line) {
+  return line.geometry ?? (line.type === 'Fachada' ? 'vertical' : 'room')
+}
+
+export function lineMode(line) {
+  if (line.mode === 'hours') return 'hours'
+  const geometry = lineGeometry(line)
+  if (geometry === 'vertical') return 'walls'
+  if (geometry === 'ceiling') return 'ceiling'
+  return line.mode
+}
+
 export function createBudget(work) {
   return {
     id: budgetId(work.id), workId: work.id, client: work.client, address: work.address ?? '',
@@ -40,24 +58,29 @@ export function valueLine(line, generalRate) {
   const length = parse(line.length)
   const height = parse(line.height)
   const footprint = width !== null && length !== null
-  const ceiling = footprint ? width * length : null
-  const walls = footprint && height !== null ? 2 * (width + length) * height : null
-  const hasWalls = ['shared', 'separate', 'walls'].includes(line.mode)
-  const hasCeiling = ['shared', 'separate', 'ceiling'].includes(line.mode)
-  const withHours = line.mode === 'hours' || line.addHours
+  const geometry = lineGeometry(line)
+  const mode = lineMode(line)
+  const ceiling = geometry !== 'vertical' && footprint ? width * length : null
+  const walls = geometry === 'vertical'
+    ? (width !== null && height !== null ? width * height : null)
+    : (geometry === 'room' && footprint && height !== null ? 2 * (width + length) * height : null)
+  const hasWalls = ['shared', 'separate', 'walls'].includes(mode)
+  const hasCeiling = ['shared', 'separate', 'ceiling'].includes(mode)
+  const withHours = mode === 'hours' || line.addHours
   const errors = []
   function valueSurface(active, gross, deduction, rate, label) {
     if (!active) return { area: 0, amount: 0 }
     if (gross === null) errors.push(`Faltan medidas para ${label}.`)
-    if (deduction > gross) errors.push(`El descuento supera la superficie de ${label}.`)
+    if (gross !== null && deduction > gross) errors.push(`El descuento supera la superficie de ${label}.`)
     const area = Math.max(0, (gross ?? 0) - deduction)
     return { area, amount: area * rate }
   }
   const sharedRate = parse(line.rate) ?? parse(generalRate) ?? 0
   const wall = valueSurface(hasWalls, walls, parse(line.wallDeduction) ?? 0,
-    line.mode === 'shared' ? sharedRate : parse(line.wallRate) ?? sharedRate, 'paredes')
+    mode === 'shared' ? sharedRate : parse(line.wallRate) ?? sharedRate,
+    geometry === 'vertical' ? 'la superficie vertical' : 'paredes')
   const top = valueSurface(hasCeiling, ceiling, parse(line.ceilingDeduction) ?? 0,
-    line.mode === 'shared' ? sharedRate : parse(line.ceilingRate) ?? sharedRate, 'techo')
+    mode === 'shared' ? sharedRate : parse(line.ceilingRate) ?? sharedRate, 'techo')
   const hours = withHours ? parse(line.hours) ?? 0 : 0
   const hourlyRate = parse(line.hourlyRate)
   if (hours > 0 && hourlyRate === null) errors.push('Falta el precio por hora.')

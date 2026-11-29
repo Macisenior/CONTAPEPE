@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { budgetChoices, budgetId, createBudget, MODES, valueLine } from './data/budgets.js'
+import { budgetChoices, budgetId, createBudget, GEOMETRIES, lineGeometry, lineMode, MODES, valueLine } from './data/budgets.js'
 import { normalizeDecimal } from './data/decimals.js'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
@@ -85,8 +85,17 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
           const field = (key, label, placeholder) =>
             <Decimal key={key} label={label} value={line[key]} placeholder={placeholder}
               onChange={(input) => updateLine(line.id, key, input)}/>
-          const walls = ['shared', 'separate', 'walls'].includes(line.mode)
-          const ceiling = ['shared', 'separate', 'ceiling'].includes(line.mode)
+          const geometry = lineGeometry(line)
+          const mode = lineMode(line)
+          const walls = ['shared', 'separate', 'walls'].includes(mode)
+          const ceiling = ['shared', 'separate', 'ceiling'].includes(mode)
+          const modes = geometry === 'room' ? Object.keys(MODES)
+            : [geometry === 'vertical' ? 'walls' : 'ceiling', 'hours']
+          const modeLabel = (key) => geometry === 'vertical' && key === 'walls' ? 'Superficie vertical' : MODES[key]
+          const areaLabel = (area) => area === null ? '—' : number.format(area)
+          const summary = geometry === 'vertical' ? `${areaLabel(value.walls)} m² verticales`
+            : geometry === 'ceiling' ? `${areaLabel(value.ceiling)} m² techo`
+            : `${areaLabel(value.walls)} m² paredes · ${areaLabel(value.ceiling)} m² techo`
           return <article className="budget-room" key={line.id}>
             <label className="budget-check"><input type="checkbox" checked={line.included}
               onChange={(event) => updateLine(line.id, 'included', event.target.checked)}/>
@@ -95,20 +104,25 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
             <details className="room-card room-summary">
               <summary className="budget-summary">
                 <strong>{line.label}</strong>
-                <span>{value.walls === null ? '—' : number.format(value.walls)} m² paredes · {value.ceiling === null ? '—' : number.format(value.ceiling)} m² techo</span>
+                <span>{summary}</span>
                 <b>{line.included ? money.format(value.cents / 100) : 'Excluida'}</b>
               </summary>
               <div className="budget-fields">
-                <label className="field"><span>Modalidad de valoración</span>
-                  <select className="budget-mode" value={line.mode} onChange={(event) => updateLine(line.id, 'mode', event.target.value)}>
-                    {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                <label className="field"><span>Tipo de cálculo</span>
+                  <select value={geometry} onChange={(event) => updateLine(line.id, 'geometry', event.target.value)}>
+                    {Object.entries(GEOMETRIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </select>
-                  <small className="budget-mode-label">{MODES[line.mode]}</small>
+                </label>
+                <label className="field"><span>Modalidad de valoración</span>
+                  <select className="budget-mode" value={mode} onChange={(event) => updateLine(line.id, 'mode', event.target.value)}>
+                    {modes.map((key) => <option key={key} value={key}>{modeLabel(key)}</option>)}
+                  </select>
+                  <small className="budget-mode-label">{modeLabel(mode)}</small>
                 </label>
                 {line.mode !== 'hours' && field('rate', 'Precio de estancia (€/m²)', 'Precio general')}
-                {walls && line.mode !== 'shared' && field('wallRate', 'Precio de paredes (€/m²)', 'Precio de estancia o general')}
-                {ceiling && line.mode !== 'shared' && field('ceilingRate', 'Precio de techo (€/m²)', 'Precio de estancia o general')}
-                {walls && field('wallDeduction', 'Descuento paredes (m²)', '0')}
+                {walls && mode !== 'shared' && field('wallRate', geometry === 'vertical' ? 'Precio de superficie vertical (€/m²)' : 'Precio de paredes (€/m²)', 'Precio de estancia o general')}
+                {ceiling && mode !== 'shared' && field('ceilingRate', 'Precio de techo (€/m²)', 'Precio de estancia o general')}
+                {walls && field('wallDeduction', geometry === 'vertical' ? 'Descuento de superficie (m²)' : 'Descuento paredes (m²)', '0')}
                 {ceiling && field('ceilingDeduction', 'Descuento techo (m²)', '0')}
                 {line.mode !== 'hours' && <label className="budget-check"><input type="checkbox" checked={line.addHours}
                   onChange={(event) => updateLine(line.id, 'addHours', event.target.checked)}/> Añadir el coste de las horas al de la superficie</label>}
