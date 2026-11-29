@@ -200,9 +200,15 @@ select { appearance:none; background-image:linear-gradient(45deg,transparent 50%
 .budget-warning { color:#873e28; font-size:.85rem; margin:5px 14px 8px; }
 .budget-mode-label { display:none; }
 .budget-total strong { font-size:1.4rem; }
+.budget-pdf { margin-top:18px; }
+.budget-pdf a { text-decoration:none; }
+.budget-fields textarea { box-sizing:border-box; width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px; font:inherit; resize:vertical; }
+.budget-total .save-actions { align-items:end; }
+.budget-pdf iframe { display:block; width:100%; height:70vh; margin-top:16px; border:1px solid var(--line); }
 .budget-page button:disabled { opacity:.55; cursor:default; }
 @media (max-width:640px) {
   .budget-mode { font-size:.85rem; }
+  .budget-pdf iframe { display:none; }
   .budget-mode-label { display:block; margin-top:4px; overflow-wrap:anywhere; }
   .budget-room .budget-summary { grid-template-columns:minmax(0,1fr) auto; }
   .budget-summary > span { grid-column:1 / -1; grid-row:2; }

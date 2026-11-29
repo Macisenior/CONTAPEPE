@@ -49,7 +49,7 @@ export function createBudget(work) {
   }
 }
 
-export function valueLine(line, generalRate) {
+export function valueLine(line, generalRate, includeItems = false) {
   const parse = (value) => {
     const normalized = normalizeDecimal(value)
     return normalized ? Number(normalized) : null
@@ -73,7 +73,7 @@ export function valueLine(line, generalRate) {
     if (gross === null) errors.push(`Faltan medidas para ${label}.`)
     if (gross !== null && deduction > gross) errors.push(`El descuento supera la superficie de ${label}.`)
     const area = Math.max(0, (gross ?? 0) - deduction)
-    return { area, amount: area * rate }
+    return { area, amount: area * rate, rate }
   }
   const sharedRate = parse(line.rate) ?? parse(generalRate) ?? 0
   const wall = valueSurface(hasWalls, walls, parse(line.wallDeduction) ?? 0,
@@ -85,5 +85,13 @@ export function valueLine(line, generalRate) {
   const hourlyRate = parse(line.hourlyRate)
   if (hours > 0 && hourlyRate === null) errors.push('Falta el precio por hora.')
   const cents = Math.round((wall.amount + top.amount + hours * (hourlyRate ?? 0)) * 100 + 1e-7)
-  return { walls, ceiling, area: wall.area + top.area, hours, cents, errors }
+  const result = { walls, ceiling, area: wall.area + top.area, hours, cents, errors }
+  if (includeItems) {
+    result.items = [
+      ...(hasWalls ? [{ key: 'walls', label: geometry === 'vertical' ? 'Superficie vertical' : 'Paredes', quantity: wall.area, unit: 'm²', rate: wall.rate, amount: wall.amount }] : []),
+      ...(hasCeiling ? [{ key: 'ceiling', label: 'Techo', quantity: top.area, unit: 'm²', rate: top.rate, amount: top.amount }] : []),
+      ...(hours > 0 ? [{ key: 'hours', label: 'Horas de trabajo', quantity: hours, unit: 'h', rate: hourlyRate ?? 0, amount: hours * (hourlyRate ?? 0) }] : []),
+    ]
+  }
+  return result
 }

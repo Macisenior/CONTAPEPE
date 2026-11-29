@@ -13,7 +13,19 @@ function Decimal({ label, value, onChange, placeholder }) {
   </label>
 }
 
+const PDF_FORMATS = {
+  simple: 'Simplificado por estancias',
+  detailed: 'Detallado por estancias',
+  grouped: 'Agrupado por trabajos',
+}
+
 function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) {
+  const [pdfPreview, setPdfPreview] = useState(null)
+  const [pdfFormat, setPdfFormat] = useState('simple')
+  const [generatingPdf, setGeneratingPdf] = useState(false)
+  useEffect(() => () => {
+    if (pdfPreview) URL.revokeObjectURL(pdfPreview)
+  }, [pdfPreview])
   const [budget, setBudget] = useState(initial)
   const [baseline, setBaseline] = useState(persisted ? initial : null)
   const [saving, setSaving] = useState(false)
@@ -33,7 +45,7 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
   const updateLine = (id, key, value) => setBudget((current) => ({
     ...current, lines: current.lines.map((line) => line.id === id ? { ...line, [key]: value } : line),
   }))
-  const valued = budget.lines.map((line) => valueLine(line, budget.rate))
+  const valued = budget.lines.map((line) => valueLine(line, budget.rate, true))
   const total = valued.reduce((sum, value, index) => {
     if (budget.lines[index].included) {
       sum.area += value.area
@@ -46,6 +58,18 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
   const numericFields = ['rate', 'wallRate', 'ceilingRate', 'wallDeduction', 'ceilingDeduction', 'hours', 'hourlyRate']
   const invalid = !normalizeDecimal(budget.rate) ||
     budget.lines.some((line) => numericFields.some((field) => normalizeDecimal(line[field]) === null))
+
+  async function generatePdf() {
+    setGeneratingPdf(true)
+    try {
+      const { buildBudgetPdf } = await import('./data/budgetPdf.js')
+      setPdfPreview(URL.createObjectURL(buildBudgetPdf(budget, new Date(), pdfFormat).output('blob')))
+    } catch {
+      setNotice('No se pudo generar el PDF. Inténtalo de nuevo.')
+    } finally {
+      setGeneratingPdf(false)
+    }
+  }
 
   async function save() {
     if (invalid || saving) return
@@ -128,6 +152,17 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
                   onChange={(event) => updateLine(line.id, 'addHours', event.target.checked)}/> Añadir el coste de las horas al de la superficie</label>}
                 {field('hours', 'Horas presupuestadas')}
                 {field('hourlyRate', 'Precio por hora (€)')}
+                <label className="field"><span>Descripción resumida para el PDF</span>
+                  <textarea rows={2} value={line.description ?? ''} onChange={(event) =>
+                    updateLine(line.id, 'description', event.target.value)}/>
+                </label>
+                {value.items.map((item) => <label className="field" key={item.key}>
+                  <span>Descripción · {item.label}</span>
+                  <textarea rows={2} placeholder={item.label} value={line.workDescriptions?.[item.key] ?? ''}
+                    onChange={(event) => updateLine(line.id, 'workDescriptions', {
+                      ...line.workDescriptions, [item.key]: event.target.value,
+                    })}/>
+                </label>)}
               </div>
             </details>
             {line.included && value.errors.length > 0 && <p className="budget-warning">{value.errors.join(' ')}</p>}
@@ -143,8 +178,31 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
         {invalid && <p className="budget-warning">Revisa el precio general y los campos numéricos marcados.</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
       </div>
-      <button className="primary-button" disabled={saving || invalid || !dirty} onClick={save}>Guardar borrador</button>
+      <div className="save-actions">
+        <label className="field"><span>Formato del PDF</span>
+          <select value={pdfFormat} disabled={generatingPdf} onChange={(event) => {
+            setPdfPreview(null)
+            setPdfFormat(event.target.value)
+          }}>
+            {Object.entries(PDF_FORMATS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <button className="saved-button" onClick={generatePdf}
+          disabled={generatingPdf || saving || invalid || total.pending || !budget.lines.some((line) => line.included)}>
+          {generatingPdf ? 'Generando…' : 'Generar PDF'}
+        </button>
+        <button className="primary-button" disabled={saving || invalid || !dirty} onClick={save}>Guardar borrador</button>
+      </div>
     </section>
+    {pdfPreview && <section className="room-card budget-pdf" aria-label="Vista previa del presupuesto PDF">
+      <h2>Presupuesto PDF</h2>
+      <div className="save-actions">
+        <a className="primary-button" href={pdfPreview} target="_blank" rel="noopener">Ver PDF</a>
+        <a className="saved-button" href={pdfPreview} download="presupuesto-hiz.pdf">Descargar PDF</a>
+        <button className="saved-button" onClick={() => setPdfPreview(null)}>Cerrar vista previa</button>
+      </div>
+      <iframe src={pdfPreview} title="Vista previa del presupuesto PDF"/>
+    </section>}
   </>
 }
 
