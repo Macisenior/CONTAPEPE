@@ -180,6 +180,33 @@ select { appearance:none; background-image:linear-gradient(45deg,transparent 50%
 .work-copy span { display:inline-block; margin:0 6px 4px 0; padding:4px 9px; border-radius:20px; background:#edf2ec; font-size:.875rem; }
 .work-delete { position:absolute; bottom:14px; right:12px; width:42px; height:42px; }
 
+.budget-picker,.budget-header { display:flex; flex-wrap:wrap; align-items:end; gap:14px; margin-bottom:24px; }
+.budget-picker .field { flex:1 1 260px; min-width:0; }
+.budget-header { justify-content:space-between; background:var(--forest); color:white; padding:18px; border-radius:16px; overflow-wrap:anywhere; }
+.budget-header .field { width:min(100%,190px); }
+.budget-header p { margin:4px 0 0; }
+.budget-page h2 { margin-bottom:10px; }
+.budget-draft { flex-wrap:wrap; text-align:left; overflow-wrap:anywhere; }
+.budget-room { background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.budget-room > .room-card { border:0; box-shadow:none; padding-top:0; }
+.budget-room .budget-summary { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto; overflow-wrap:anywhere; min-height:44px; }
+.budget-summary > span { font-size:.82rem; }
+.budget-summary strong::before { content:'▸ '; }
+.budget-room details[open] .budget-summary strong::before { content:'▾ '; }
+.budget-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; padding-top:12px; }
+.budget-check { display:flex; align-items:center; gap:8px; padding:4px 14px; min-height:44px; font-size:.85rem; }
+.budget-check input { width:18px; min-height:18px; height:18px; accent-color:var(--forest); flex:none; }
+.budget-sr { position:absolute; clip-path:inset(50%); }
+.budget-warning { color:#873e28; font-size:.85rem; margin:5px 14px 8px; }
+.budget-total { position:sticky; bottom:0; z-index:2; }
+.budget-total strong { font-size:1.4rem; }
+.budget-page button:disabled { opacity:.55; cursor:default; }
+@media (max-width:640px) {
+  .budget-room .budget-summary { grid-template-columns:minmax(0,1fr) auto; }
+  .budget-summary > span { grid-column:1 / -1; grid-row:2; }
+  .budget-summary > b { grid-column:2; grid-row:1; }
+}
+
 @media (max-width: 900px) {
   .hero,.section-wrap { margin-left:20px; margin-right:20px; }
   .hero { grid-template-columns:1fr; }

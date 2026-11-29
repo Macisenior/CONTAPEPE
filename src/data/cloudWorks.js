@@ -4,7 +4,7 @@ import { openDB } from 'idb'
 import { db, storage } from './firebase.js'
 import { asDataUrl, resizePhoto } from './photos.js'
 
-export function openLocalStore(namespace) {
+export function openLocalStore(namespace, workspaceKey = 'workspace') {
   const database = openDB('contapepe-v2', 1, {
     upgrade(instance) { instance.createObjectStore('local') },
   })
@@ -13,7 +13,7 @@ export function openLocalStore(namespace) {
     async put(key, value) { return (await database).put('local', value, [namespace, key]) },
     async commit(transform, draftKey) {
       const transaction = (await database).transaction('local', 'readwrite')
-      const key = [namespace, 'workspace']
+      const key = [namespace, workspaceKey]
       const value = transform(await transaction.store.get(key))
       await transaction.store.put(value, key)
       if (draftKey) await transaction.store.delete([namespace, draftKey])
@@ -23,12 +23,22 @@ export function openLocalStore(namespace) {
   }
 }
 
-export async function uploadWork(uid, operation) {
+export async function uploadWork(uid, operation, entity = 'works') {
   const { id, work, base, token } = operation
-  const reference = doc(db, 'users', uid, 'works', id)
+  const reference = doc(db, 'users', uid, entity, id)
   const previous = (await getDocFromServer(reference)).data()
   if (previous?.revision === token) return previous
   checkRevision(previous, base)
+  if (entity === 'budgets') {
+    return runTransaction(db, async (transaction) => {
+      const latest = (await transaction.get(reference)).data()
+      if (latest?.revision === token) return latest
+      checkRevision(latest, base)
+      const result = { ...work, revision: token }
+      transaction.set(reference, result)
+      return result
+    })
+  }
   const rooms = []
   for (const room of work?.rooms ?? []) {
     const photos = []
@@ -109,8 +119,9 @@ export async function cleanRetiredPhotos(database, reference, work, removeFile) 
   })
 }
 
-export async function downloadWorks(uid, known = []) {
-  const snapshot = await getDocsFromServer(collection(db, 'users', uid, 'works'))
+export async function downloadWorks(uid, known = [], entity = 'works') {
+  const snapshot = await getDocsFromServer(collection(db, 'users', uid, entity))
+  if (entity === 'budgets') return snapshot.docs.map((document) => document.data())
   return Promise.all(snapshot.docs.map(async (document) => {
     const work = document.data()
     if (work.retiredPhotos?.length) {

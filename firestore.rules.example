@@ -5,5 +5,9 @@ service cloud.firestore {
       allow read, create, update: if request.auth != null &&
         request.auth.uid == uid && uid == 'REEMPLAZAR_UID_AUTORIZADO';
     }
+    match /users/{uid}/budgets/{budgetId} {
+      allow read, create, update: if request.auth != null &&
+        request.auth.uid == uid && uid == 'REEMPLAZAR_UID_AUTORIZADO';
+    }
   }
 }

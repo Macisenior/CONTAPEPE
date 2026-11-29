@@ -1,0 +1,57 @@
+import { normalizeDecimal } from './decimals.js'
+import { createId, roomLabel } from './works.js'
+
+export const MODES = {
+  shared: 'Paredes y techo · mismo precio',
+  separate: 'Paredes y techo · precios separados',
+  walls: 'Solo paredes',
+  ceiling: 'Solo techo',
+  hours: 'Solo horas de trabajo',
+}
+
+export function createBudget(work) {
+  return {
+    id: createId(), workId: work.id, client: work.client, address: work.address ?? '',
+    rate: '6', updatedAt: new Date().toISOString(),
+    lines: work.rooms.map((room) => ({
+      id: room.id, label: roomLabel(room, work.rooms), type: room.type,
+      width: room.width ?? '', length: room.length ?? '', height: room.height ?? '',
+      hours: room.hours ?? '', included: true, mode: 'shared', addHours: false,
+      wallDeduction: '', ceilingDeduction: '', rate: '', wallRate: '', ceilingRate: '', hourlyRate: '',
+    })),
+  }
+}
+
+export function valueLine(line, generalRate) {
+  const parse = (value) => {
+    const normalized = normalizeDecimal(value)
+    return normalized ? Number(normalized) : null
+  }
+  const width = parse(line.width)
+  const length = parse(line.length)
+  const height = parse(line.height)
+  const footprint = width !== null && length !== null
+  const ceiling = footprint ? width * length : null
+  const walls = footprint && height !== null ? 2 * (width + length) * height : null
+  const hasWalls = ['shared', 'separate', 'walls'].includes(line.mode)
+  const hasCeiling = ['shared', 'separate', 'ceiling'].includes(line.mode)
+  const withHours = line.mode === 'hours' || line.addHours
+  const errors = []
+  function valueSurface(active, gross, deduction, rate, label) {
+    if (!active) return { area: 0, amount: 0 }
+    if (gross === null) errors.push(`Faltan medidas para ${label}.`)
+    if (deduction > gross) errors.push(`El descuento supera la superficie de ${label}.`)
+    const area = Math.max(0, (gross ?? 0) - deduction)
+    return { area, amount: area * rate }
+  }
+  const sharedRate = parse(line.rate) ?? parse(generalRate) ?? 0
+  const wall = valueSurface(hasWalls, walls, parse(line.wallDeduction) ?? 0,
+    line.mode === 'shared' ? sharedRate : parse(line.wallRate) ?? sharedRate, 'paredes')
+  const top = valueSurface(hasCeiling, ceiling, parse(line.ceilingDeduction) ?? 0,
+    line.mode === 'shared' ? sharedRate : parse(line.ceilingRate) ?? sharedRate, 'techo')
+  const hours = withHours ? parse(line.hours) ?? 0 : 0
+  const hourlyRate = parse(line.hourlyRate)
+  if (hours > 0 && hourlyRate === null) errors.push('Falta el precio por hora.')
+  const cents = Math.round((wall.amount + top.amount + hours * (hourlyRate ?? 0)) * 100 + 1e-7)
+  return { walls, ceiling, area: wall.area + top.area, hours, cents, errors }
+}

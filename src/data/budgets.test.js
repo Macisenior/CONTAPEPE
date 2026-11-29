@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import 'fake-indexeddb/auto'
+import { createBudget, valueLine } from './budgets.js'
+import { openLocalStore } from './cloudWorks.js'
+
+const work = {
+  id: 'obra', client: 'Cliente ficticio', rooms: [
+    { id: 'salon', type: 'Salón', width: '3,5', length: '4', height: '2,5', hours: '2', photos: [] },
+  ],
+}
+
+test('valora superficies brutas y solo añade horas expresamente', () => {
+  const budget = createBudget(work)
+  const [line] = budget.lines
+  const gross = valueLine(line, budget.rate)
+  assert.deepEqual(gross, { walls: 37.5, ceiling: 14, area: 51.5, hours: 0, cents: 30900, errors: [] })
+  const separate = valueLine({
+    ...line, mode: 'separate', wallDeduction: '2,5', wallRate: '8',
+    ceilingRate: '5', addHours: true, hourlyRate: '20',
+  }, budget.rate)
+  assert.equal(separate.cents, 39000)
+  assert.equal(separate.area, 49)
+  assert.equal(separate.hours, 2)
+  assert.equal(work.rooms[0].width, '3,5')
+  assert.equal(valueLine({ ...line, mode: 'hours', addHours: true, hourlyRate: '20' }, '6').cents, 4000)
+  assert.equal(valueLine({ ...line, mode: 'walls', rate: '0' }, '6').cents, 0)
+  assert.equal(valueLine({ ...line, mode: 'ceiling', ceilingRate: '7' }, '6').cents, 9800)
+})
+
+test('advierte de datos incompletos y nunca aplica superficies negativas', () => {
+  const [line] = createBudget(work).lines
+  assert.equal(valueLine({ ...line, height: '' }, '6').errors.length, 1)
+  const excess = valueLine({ ...line, mode: 'ceiling', ceilingDeduction: '15' }, '6')
+  assert.equal(excess.area, 0)
+  assert.equal(excess.errors.length, 1)
+  assert.equal(valueLine({ ...line, mode: 'hours' }, '6').errors.length, 1)
+})
+
+test('recupera el borrador de IndexedDB sin mezclarlo con las obras', async () => {
+  const namespace = 'budget-isolation'
+  const works = openLocalStore(namespace)
+  const budgets = openLocalStore(namespace, 'budgets')
+  const draft = createBudget(work)
+  await works.commit(() => ({ remote: [work], queue: [] }))
+  await budgets.commit(() => ({ remote: [draft], queue: [] }))
+  assert.deepEqual((await openLocalStore(namespace, 'budgets').get('budgets')).remote, [draft])
+  assert.deepEqual((await works.get('workspace')).remote, [work])
+})

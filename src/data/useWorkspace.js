@@ -4,8 +4,9 @@ import { downloadWorks, openLocalStore, uploadWork } from './cloudWorks.js'
 
 const EMPTY_WORKSPACE = { remote: [], queue: [], lastId: null }
 
-export function useWorkspace(namespace, uid) {
-  const store = useMemo(() => openLocalStore(namespace), [namespace])
+export function useWorkspace(namespace, uid, entity = 'works') {
+  const workspaceKey = entity === 'works' ? 'workspace' : entity
+  const store = useMemo(() => openLocalStore(namespace, workspaceKey), [namespace, workspaceKey])
   const [state, setState] = useState(null)
   const [status, setStatus] = useState('Abriendo almacenamiento local…')
   const current = useRef(null)
@@ -22,27 +23,27 @@ export function useWorkspace(namespace, uid) {
   }, [store])
 
   useEffect(() => {
-    store.get('workspace').then((saved) => {
+    store.get(workspaceKey).then((saved) => {
       const initial = saved ?? EMPTY_WORKSPACE
       current.current = initial
       setState(initial)
       setStatus(uid ? 'Comprobando sincronización…' : 'Modo local')
     }).catch(() => setStatus('No se pudo leer el almacenamiento local. No se habilitará la edición.'))
-  }, [store, uid])
+  }, [store, uid, workspaceKey])
 
   const sync = useCallback(async () => {
     if (!uid || !current.current) return
     if (!navigator.onLine) { setStatus('Sin conexión · cambios guardados en este dispositivo'); return }
     setStatus('Sincronizando…')
     try {
-      const latest = (await store.get('workspace')) ?? EMPTY_WORKSPACE
+      const latest = (await store.get(workspaceKey)) ?? EMPTY_WORKSPACE
       current.current = latest
       const pending = latest.queue
       const conflicts = new Set()
       for (const operation of pending) {
         if (conflicts.has(operation.id)) continue
         try {
-          await uploadWork(uid, operation)
+          await uploadWork(uid, operation, entity)
         } catch (error) {
           if (error.code !== 'contapepe/conflict') throw error
           conflicts.add(operation.id)
@@ -57,14 +58,14 @@ export function useWorkspace(namespace, uid) {
           queue: value.queue.filter(({ token }) => token !== operation.token),
         }))
       }
-      const remote = await downloadWorks(uid, current.current.remote)
+      const remote = await downloadWorks(uid, current.current.remote, entity)
       await change((value) => ({ ...value, remote }))
       setStatus(conflicts.size ? 'Conflicto entre dispositivos · cambios locales conservados'
         : current.current.queue.length ? 'Cambios pendientes de sincronizar' : 'Sincronizado')
     } catch (error) {
       setStatus(`Sin sincronizar · ${error.message}`)
     }
-  }, [uid, change, store])
+  }, [uid, change, store, entity, workspaceKey])
 
   const syncing = useRef(false)
   const retry = useCallback(async () => {
@@ -72,12 +73,13 @@ export function useWorkspace(namespace, uid) {
     syncing.current = true
     try {
       if (uid && navigator.locks) {
-        await navigator.locks.request(`contapepe-sync-${namespace}`, { ifAvailable: true }, (lock) => lock && sync())
+        const lockName = entity === 'works' ? `contapepe-sync-${namespace}` : `contapepe-sync-${namespace}-${entity}`
+        await navigator.locks.request(lockName, { ifAvailable: true }, (lock) => lock && sync())
       } else {
         await sync()
       }
     } finally { syncing.current = false }
-  }, [sync, uid, namespace])
+  }, [sync, uid, namespace, entity])
 
   useEffect(() => {
     if (!state || !uid) return

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import Budgets from './Budgets.jsx'
 import { createId, createRoom, createWork, roomLabel, ROOM_TYPES } from './data/works.js'
 
 import { normalizeRoom } from './data/decimals.js'
@@ -7,7 +8,7 @@ import { asDataUrl, resizePhoto } from './data/photos.js'
 
 const SECTIONS = [
   { id: 'measurements', title: 'Mediciones', description: 'Registra medidas, horas y fotografías por estancia.', icon: 'ruler', active: true },
-  { id: 'budgets', title: 'Presupuestos', description: 'Prepara y organiza tus presupuestos.', icon: 'document' },
+  { id: 'budgets', title: 'Presupuestos', description: 'Valora las mediciones de tus obras y guarda borradores.', icon: 'document', active: true },
   { id: 'projects', title: 'Obras y clientes', description: 'Centraliza tus obras y datos de clientes.', icon: 'building', active: true },
   { id: 'treyder', title: 'Treyder', description: 'Próximamente: preparación de exportaciones.', icon: 'transfer' },
   { id: 'settings', title: 'Configuración', description: 'Gestiona tus copias de seguridad e importa obras.', icon: 'settings', active: true },
@@ -328,7 +329,7 @@ function Settings({ onBackup, onRestore, onImport }) {
 
 function readRoute() {
   const [page, id] = location.hash.slice(2).split('/')
-  return { page: ['projects', 'measurements', 'settings'].includes(page) ? page : 'home', id: id || null }
+  return { page: ['projects', 'measurements', 'settings', 'budgets'].includes(page) ? page : 'home', id: id || null }
 }
 
 function DraftEditor({ store, initialWork, routeId, ...props }) {
@@ -358,6 +359,7 @@ export default function App({ namespace, uid, onLogout }) {
   const leaveGuard = useRef(null)
   const { page, id } = route
   const workspace = useWorkspace(namespace, uid)
+  const budgets = useWorkspace(namespace, uid, 'budgets')
   const works = workspace.items
 
   useEffect(() => {
@@ -436,6 +438,7 @@ export default function App({ namespace, uid, onLogout }) {
         onClick={() => navigate('measurements', { work: lastWork })}>Continuar última obra</button></div>}
       <Home onOpen={navigate}/>
     </>}
+    {workspace.ready && page === 'budgets' && <Budgets works={works} workspace={budgets} leaveGuard={leaveGuard}/>}
     {workspace.ready && page === 'settings' && <Settings onBackup={backup} onRestore={restore} onImport={() => restore()}/>}
     {workspace.ready && page === 'projects' &&
       <WorksList works={works} query={query} onSearch={setQuery}

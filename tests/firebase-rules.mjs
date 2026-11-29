@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore'
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage'
 import { cleanRetiredPhotos, writeWorkRevision } from '../src/data/cloudWorks.js'
 
@@ -10,6 +10,9 @@ const storageRules = await readFile('storage.rules', 'utf8')
 const approvedUid = (rules) => rules.match(/\buid == '([\w-]+)'/)?.[1]
 const uid = approvedUid(firestoreRules)
 assert.ok(uid && uid !== 'REEMPLAZAR_UID_AUTORIZADO')
+const template = await readFile('firestore.rules.example', 'utf8')
+assert.equal(firestoreRules.trim().replace(/\r\n/g, '\n'),
+  template.trim().replace(/\r\n/g, '\n').replaceAll('REEMPLAZAR_UID_AUTORIZADO', uid))
 assert.equal(approvedUid(storageRules), uid)
 const env = await initializeTestEnvironment({
   projectId: 'demo-contapepe',
@@ -21,6 +24,23 @@ try {
   const owner = env.authenticatedContext(uid)
   const foreign = env.authenticatedContext('other-test')
   const anon = env.unauthenticatedContext()
+  for (const entity of ['works', 'budgets']) {
+    const records = (context, ownerId = uid) => collection(context.firestore(), 'users', ownerId, entity)
+    const item = (context, ownerId = uid) => doc(records(context, ownerId), 'permissions-test')
+    await assertSucceeds(setDoc(item(owner), { revision: 'first', client: 'Cliente ficticio' }))
+    await assertSucceeds(setDoc(item(owner), { revision: 'second', client: 'Cliente ficticio' }))
+    assert.equal((await getDoc(item(owner))).data().revision, 'second')
+    assert.equal((await getDocs(records(owner))).size, 1)
+    await assertFails(deleteDoc(item(owner)))
+    await assertFails(setDoc(item(owner, 'other-test'), {}))
+    await assertFails(setDoc(item(foreign, 'other-test'), {}))
+    for (const context of [foreign, anon]) {
+      await assertFails(getDoc(item(context)))
+      await assertFails(getDocs(records(context)))
+      await assertFails(setDoc(item(context), {}))
+      await assertFails(setDoc(doc(records(context), 'new'), {}))
+    }
+  }
   const work = (context, ownerId = uid) => doc(context.firestore(), 'users', ownerId, 'works', 'obra')
   const photo = (context, ownerId = uid) => ref(context.storage(), `users/${ownerId}/works/obra/salon/foto/full.jpg`)
   const data = new Uint8Array([255, 216, 255, 217])

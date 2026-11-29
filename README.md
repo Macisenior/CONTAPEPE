@@ -31,6 +31,11 @@ npx firebase emulators:exec --project demo-contapepe --only firestore,storage "n
 
 ## Migración y verificación
 
+Los borradores de Presupuestos conservan una copia de las medidas utilizadas y se
+sincronizan en `users/{uid}/budgets`. Para habilitar esta colección en producción,
+actualiza las reglas de Firestore desde la plantilla con el UID autorizado y
+despliégalas en el proyecto correspondiente antes de publicar la aplicación.
+
 1. Abre CONTAPEPE en el mismo navegador, perfil, dirección y puerto de la fase anterior. Desde **Configuración**, pulsa **Importar obras de la fase anterior**. El original sigue en `localStorage`. Si cambias de origen, importa primero desde el anterior y usa **Descargar copia** / **Restaurar copia**.
 2. La restauración combina datos y omite identificadores ya presentes. Conserva el JSON en lugar seguro, pues incluye los datos de las obras y las fotos. La copia incluye obras guardadas localmente, incluso pendientes de sincronizar.
 3. Con la configuración y reglas aprobadas, espera el estado **Sincronizado**. En otro perfil o dispositivo, inicia sesión y contrasta el número de obras, las medidas y las fotos por estancia. Verifica antes de retirar cualquier dato de la fase anterior.

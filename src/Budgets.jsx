@@ -1,0 +1,159 @@
+import { useLayoutEffect, useState } from 'react'
+import { createBudget, MODES, valueLine } from './data/budgets.js'
+import { normalizeDecimal } from './data/decimals.js'
+
+const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
+
+function Decimal({ label, value, onChange, placeholder }) {
+  return <label className="field"><span>{label}</span>
+    <input inputMode="decimal" value={String(value).replace('.', ',')} placeholder={placeholder}
+      aria-invalid={normalizeDecimal(value) === null}
+      onChange={(event) => onChange(event.target.value)}/>
+  </label>
+}
+
+function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard }) {
+  const [budget, setBudget] = useState(initial)
+  const [baseline, setBaseline] = useState(persisted ? initial : null)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const dirty = budget !== baseline
+  useLayoutEffect(() => {
+    if (!dirty && !saving) return
+    leaveGuard.current = () => !saving && window.confirm('Hay cambios sin guardar en el presupuesto. ¿Quieres salir?')
+    const unload = (event) => event.preventDefault()
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      leaveGuard.current = null
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [dirty, saving, leaveGuard])
+
+  const updateLine = (id, key, value) => setBudget((current) => ({
+    ...current, lines: current.lines.map((line) => line.id === id ? { ...line, [key]: value } : line),
+  }))
+  const valued = budget.lines.map((line) => valueLine(line, budget.rate))
+  const total = valued.reduce((sum, value, index) => {
+    if (budget.lines[index].included) {
+      sum.area += value.area
+      sum.hours += value.hours
+      sum.cents += value.cents
+      sum.pending ||= value.errors.length > 0
+    }
+    return sum
+  }, { area: 0, hours: 0, cents: 0, pending: false })
+  const numericFields = ['rate', 'wallRate', 'ceilingRate', 'wallDeduction', 'ceilingDeduction', 'hours', 'hourlyRate']
+  const invalid = !normalizeDecimal(budget.rate) ||
+    budget.lines.some((line) => numericFields.some((field) => normalizeDecimal(line[field]) === null))
+
+  async function save() {
+    if (invalid || saving) return
+    setSaving(true)
+    try {
+      const saved = await onSave({ ...budget, updatedAt: new Date().toISOString() })
+      setBudget(saved)
+      setBaseline(saved)
+      setNotice('Borrador guardado en este dispositivo.')
+    } catch {
+      setNotice('No se pudo guardar el borrador. Los cambios siguen abiertos.')
+    } finally { setSaving(false) }
+  }
+
+  return <>
+    <div className="page-heading"><h1>Presupuesto</h1>
+      <button className="saved-button" onClick={() => leaveGuard.current?.() !== false && onBack()}>Volver a borradores</button>
+    </div>
+    <fieldset className="measurement-fields" disabled={saving}>
+      <section className="budget-header">
+        <div><h2>{budget.client}</h2><p>{budget.address || 'Sin dirección'}</p></div>
+        <Decimal label="Precio general (€/m²)" value={budget.rate}
+          onChange={(rate) => setBudget({ ...budget, rate })}/>
+      </section>
+      <div className="room-list">
+        {budget.lines.map((line, index) => {
+          const value = valued[index]
+          const field = (key, label, placeholder) =>
+            <Decimal key={key} label={label} value={line[key]} placeholder={placeholder}
+              onChange={(input) => updateLine(line.id, key, input)}/>
+          const walls = ['shared', 'separate', 'walls'].includes(line.mode)
+          const ceiling = ['shared', 'separate', 'ceiling'].includes(line.mode)
+          return <article className="budget-room" key={line.id}>
+            <label className="budget-check"><input type="checkbox" checked={line.included}
+              onChange={(event) => updateLine(line.id, 'included', event.target.checked)}/>
+              Incluir <span className="budget-sr">{line.label}</span>
+            </label>
+            <details className="room-card room-summary">
+              <summary className="budget-summary">
+                <strong>{line.label}</strong>
+                <span>{value.walls === null ? '—' : number.format(value.walls)} m² paredes · {value.ceiling === null ? '—' : number.format(value.ceiling)} m² techo</span>
+                <b>{line.included ? money.format(value.cents / 100) : 'Excluida'}</b>
+              </summary>
+              <div className="budget-fields">
+                <label className="field"><span>Modalidad de valoración</span>
+                  <select value={line.mode} onChange={(event) => updateLine(line.id, 'mode', event.target.value)}>
+                    {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                </label>
+                {line.mode !== 'hours' && field('rate', 'Precio de estancia (€/m²)', 'Precio general')}
+                {walls && line.mode !== 'shared' && field('wallRate', 'Precio de paredes (€/m²)', 'Precio de estancia o general')}
+                {ceiling && line.mode !== 'shared' && field('ceilingRate', 'Precio de techo (€/m²)', 'Precio de estancia o general')}
+                {walls && field('wallDeduction', 'Descuento paredes (m²)', '0')}
+                {ceiling && field('ceilingDeduction', 'Descuento techo (m²)', '0')}
+                {line.mode !== 'hours' && <label className="budget-check"><input type="checkbox" checked={line.addHours}
+                  onChange={(event) => updateLine(line.id, 'addHours', event.target.checked)}/> Añadir el coste de las horas al de la superficie</label>}
+                {field('hours', 'Horas presupuestadas')}
+                {field('hourlyRate', 'Precio por hora (€)')}
+              </div>
+            </details>
+            {line.included && value.errors.length > 0 && <p className="budget-warning">{value.errors.join(' ')}</p>}
+          </article>
+        })}
+        {!budget.lines.length && <p>Esta obra no tiene estancias.</p>}
+      </div>
+    </fieldset>
+    <section className="save-bar budget-total" aria-label="Totales del presupuesto">
+      <div><small>{number.format(total.area)} m² presupuestados · {number.format(total.hours)} h valoradas</small>
+        <div><strong>{money.format(total.cents / 100)}</strong> sin IVA</div>
+        {total.pending && <p className="budget-warning">Importe provisional. Revisa los avisos de las estancias.</p>}
+        {invalid && <p className="budget-warning">Revisa el precio general y los campos numéricos marcados.</p>}
+        {notice && <p className="notice" role="status">{notice}</p>}
+      </div>
+      <button className="primary-button" disabled={saving || invalid || !dirty} onClick={save}>Guardar borrador</button>
+    </section>
+  </>
+}
+
+export default function Budgets({ works, workspace, leaveGuard }) {
+  const [workId, setWorkId] = useState('')
+  const [active, setActive] = useState(null)
+  const selected = works.find((work) => work.id === workId)
+  return <main className="measurement-main budget-page">
+    <div className="workspace-state">
+      <span role="status">Presupuestos · {workspace.status}{workspace.pending ? ` · ${workspace.pending} pendientes` : ''}</span>
+      <button className="text-button" onClick={workspace.retry}>Comprobar sincronización</button>
+    </div>
+    {active ? <BudgetForm key={active.id} initial={active} leaveGuard={leaveGuard}
+      persisted={workspace.items.some(({ id }) => id === active.id)}
+      onBack={() => setActive(null)} onSave={(work) => workspace.commit([{ id: work.id, work }])}/> : <>
+      <div className="page-heading"><h1>Presupuestos</h1></div>
+      <div className="budget-picker">
+        <label className="field"><span>Obra para presupuestar</span>
+          <select value={workId} onChange={(event) => setWorkId(event.target.value)}>
+            <option value="">Selecciona una obra</option>
+            {works.map((work) => <option key={work.id} value={work.id}>{work.client}{work.address ? ` · ${work.address}` : ''}</option>)}
+          </select>
+        </label>
+        <button className="primary-button" disabled={!selected || !workspace.ready}
+          onClick={() => setActive(createBudget(selected))}>Nuevo presupuesto</button>
+      </div>
+      <h2>Borradores guardados</h2>
+      <div className="room-list">
+        {workspace.items.map((item) => <button className="saved-button budget-draft" key={item.id} onClick={() => setActive(item)}>
+          <strong>{item.client}</strong><span>{item.address} · {new Date(item.updatedAt).toLocaleString('es-ES')}</span>
+        </button>)}
+        {!workspace.items.length && workspace.ready && <p>Aún no hay borradores guardados.</p>}
+      </div>
+    </>}
+  </main>
+}
