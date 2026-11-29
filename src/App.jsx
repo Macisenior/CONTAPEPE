@@ -28,8 +28,27 @@ function Icon({ name, size = 24 }) {
     edit: <><path d="m4 20 4-.8L19 8l-3-3L5 16zM14 7l3 3"/></>,
     save: <><path d="M5 3h12l2 2v16H5zM8 3v6h8V3M8 21v-7h8v7"/></>,
     image: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 17 5-4 3 3 3-2 5 4"/></>,
+    bed: <><path d="M3 18v-7M21 18v-5a2 2 0 0 0-2-2H9a3 3 0 0 0-3 3v1M3 15h18M6 11V8h5a2 2 0 0 1 2 2v1"/></>,
+    sofa: <><path d="M5 12V9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M4 11a2 2 0 0 0-2 2v4h20v-4a2 2 0 0 0-2-2M5 17v2M19 17v2"/></>,
+    kitchen: <><path d="M5 3v18M19 3v18M5 8h14M5 15h14M9 11h2M15 18h1"/></>,
+    bath: <><path d="M4 13h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-2ZM7 13V6a3 3 0 0 1 6 0M4 20l-1 2M20 20l1 2"/></>,
+    door: <><path d="M5 21V4l12-2v19M5 21h14M14 12h.01"/></>,
+    stairs: <path d="M3 19h5v-4h4v-4h4V7h5"/>,
+    car: <><path d="m4 16 1-5 2-3h10l2 3 1 5M3 16h18v3H3zM7 19v2M17 19v2M6 13h.01M18 13h.01"/></>,
+    home: <><path d="m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7"/></>,
+    room: <><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8v8H8z"/></>,
   }
   return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
+
+function roomIcon(type) {
+  return ({ Habitación: 'bed', Salón: 'sofa', Cocina: 'kitchen', Baño: 'bath', Pasillo: 'door',
+    Escalera: 'stairs', Garaje: 'car', Fachada: 'home' })[type] || 'room'
+}
+
+function decimalValue(value) {
+  const number = Number(String(value ?? '').replace(',', '.'))
+  return Number.isFinite(number) ? number : 0
 }
 
 function Header({ page, onNavigate }) {
@@ -121,6 +140,8 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
   const [baseline, setBaseline] = useState(initialWork)
   const [saving, setSaving] = useState(false)
   const [pendingPhotos, setPendingPhotos] = useState(0)
+  const [editingClient, setEditingClient] = useState(false)
+  const [addingRoom, setAddingRoom] = useState(() => !initialWork || Boolean(recovered?.draft))
   const photoProps = {
     onPhotoPending: (delta) => setPendingPhotos((count) => count + delta),
     onPhotoError: setNotice,
@@ -153,7 +174,7 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
   const save = async (finish) => {
     if (pendingPhotos || saving) return
     if (!work.client.trim()) { setNotice('Escribe el nombre del cliente antes de guardar.'); return }
-    if (!finish || hasDraft) {
+    if (hasDraft) {
       if (!draft.type) { setNotice('Selecciona el tipo de estancia antes de guardar.'); return }
     }
     let next
@@ -170,28 +191,50 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
       setBaseline(next)
       setWork(next)
       setDraft(createRoom(''))
-      setNotice('Estancia guardada en este dispositivo.')
-      if (!finish) document.getElementById('current-room')?.scrollIntoView({ block: 'start' })
+      setAddingRoom(!isExisting && !finish)
+      setEditingClient(false)
+      setNotice(hasDraft ? 'Estancia guardada en este dispositivo.' : 'Cambios guardados en este dispositivo.')
+      if (!isExisting && !finish) requestAnimationFrame(() => document.getElementById('current-room')?.scrollIntoView({ block: 'start' }))
     } catch {
       setNotice('No se pudo guardar en este dispositivo. Los cambios siguen abiertos.')
     } finally {
       setSaving(false)
     }
   }
+  const photos = work.rooms.flatMap((room) => room.photos)
+  const totalHours = work.rooms.reduce((total, room) => total + decimalValue(room.hours), 0)
+  const hoursLabel = totalHours.toLocaleString('es-ES', { maximumFractionDigits: 2 })
   return <main className="measurement-main">
     <div className="page-heading">
-      <div><span className="eyebrow">MEDICIONES</span><h1>{isExisting ? 'Editar obra' : 'Mediciones de obra'}</h1></div>
+      <div><span className="eyebrow">MEDICIONES</span><h1>{isExisting ? 'Ficha de obra' : 'Mediciones de obra'}</h1></div>
       <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={onList}><Icon name="building" size={20}/> Obras y clientes</button>
     </div>
     <fieldset className="measurement-fields" disabled={saving}>
-    <section className="general-card"><div className="section-number">01</div><div className="form-section"><div className="form-title"><span>DATOS GENERALES</span><h2>La obra</h2></div><div className="general-grid"><label className="field"><span>Nombre del cliente</span><input type="text" value={work.client} onChange={(event) => setWork({...work, client: event.target.value})} placeholder="Ej. María García"/></label><label className="field"><span>Dirección</span><input type="text" value={work.address} onChange={(event) => setWork({...work, address: event.target.value})} placeholder="Calle, número, localidad…"/></label></div></div></section>
-    <div className="rooms-heading"><h2>Estancias</h2></div>
+    {isExisting ? <section className="work-overview">
+      <div className="overview-cover" aria-hidden="true">{photos.length ? photos.slice(0, 3).map((photo) => <img key={photo.id} src={photo.thumbnail || photo.dataUrl} alt=""/>) : <Icon name="building" size={38}/>}</div>
+      <div className="overview-main">
+        <div className="overview-title"><div><span className="eyebrow">CLIENTE</span><h2>{work.client}</h2><p>{work.address || 'Sin dirección'}</p></div>
+          <button type="button" className="overview-edit" onClick={() => setEditingClient(!editingClient)}><Icon name="edit" size={18}/>{editingClient ? 'Cerrar edición' : 'Editar datos'}</button>
+        </div>
+        <div className="overview-stats">
+          <span><strong>{work.rooms.length}</strong>{work.rooms.length === 1 ? 'estancia' : 'estancias'}</span>
+          <span><strong>{totalHours ? `${hoursLabel} h` : '—'}</strong>horas</span>
+          <span><strong>{photos.length}</strong>{photos.length === 1 ? 'fotografía' : 'fotografías'}</span>
+        </div>
+        {editingClient && <div className="overview-form"><label className="field"><span>Nombre del cliente</span><input type="text" value={work.client} onChange={(event) => setWork({...work, client: event.target.value})}/></label><label className="field"><span>Dirección</span><input type="text" value={work.address} onChange={(event) => setWork({...work, address: event.target.value})}/></label></div>}
+      </div>
+    </section> : <section className="general-card"><div className="section-number">01</div><div className="form-section"><div className="form-title"><span>DATOS GENERALES</span><h2>La obra</h2></div><div className="general-grid"><label className="field"><span>Nombre del cliente</span><input type="text" value={work.client} onChange={(event) => setWork({...work, client: event.target.value})} placeholder="Ej. María García"/></label><label className="field"><span>Dirección</span><input type="text" value={work.address} onChange={(event) => setWork({...work, address: event.target.value})} placeholder="Calle, número, localidad…"/></label></div></div></section>}
+    <div className="rooms-heading"><div><div><span className="eyebrow">MEDICIONES</span><h2>Estancias</h2></div><span className="room-count">{work.rooms.length}</span></div>
+      {isExisting && !addingRoom && <button type="button" className="primary-button add-room-button" onClick={() => setAddingRoom(true)}><Icon name="plus" size={19}/> Añadir estancia</button>}
+    </div>
     <div className="room-list">
       {work.rooms.map((room) => (
         <details className="room-card room-summary" key={room.id}>
           <summary>
-            <strong>{roomLabel(room, work.rooms)}</strong>
-            <span>{[room.width, room.length, room.height].map((value) => value || '—').join(' × ')} m · {room.photos.length} fotos</span>
+            <span className="room-type-icon"><Icon name={roomIcon(room.type)} size={21}/></span>
+            <span className="room-summary-copy"><strong>{roomLabel(room, work.rooms)}</strong><small>{room.type}</small></span>
+            <span className="room-facts"><span><b>{[room.width, room.length, room.height].map((value) => value || '—').join(' × ')}</b> m</span>{room.hours && <span><b>{room.hours}</b> h</span>}<span><b>{room.photos.length}</b> {room.photos.length === 1 ? 'foto' : 'fotos'}</span></span>
+            <span className="room-chevron"><Icon name="arrow" size={19}/></span>
           </summary>
           <RoomEditor room={room} rooms={work.rooms} {...photoProps}
             onChange={(update) => updateRoom(room.id, update)}
@@ -202,7 +245,7 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
             }} />
         </details>
       ))}
-      <div id="current-room"><RoomEditor key={draft.id} room={draft} onChange={setDraft} {...photoProps} /></div>
+      {addingRoom && <div id="current-room" className="new-room-panel"><div className="new-room-heading"><span>NUEVA ESTANCIA</span>{isExisting && <button type="button" className="text-button" onClick={() => { setDraft(createRoom('')); setAddingRoom(false) }}>Cancelar</button>}</div><RoomEditor key={draft.id} room={draft} onChange={setDraft} {...photoProps} /></div>}
     </div>
     </fieldset>
     <div className="save-bar">
@@ -213,8 +256,8 @@ function Measurements({ initialWork, recovered, store, draftKey, onSaved, onList
           : 'Las medidas y fotos se guardan en este dispositivo. La sincronización está desactivada en modo local.'}</small>
       </div>
       <div className="save-actions">
-        <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={() => save(false)}>Guardar y siguiente estancia</button>
-        <button className="primary-button" disabled={Boolean(pendingPhotos || saving)} onClick={() => save(true)}><Icon name="save" size={20}/>Guardar y finalizar</button>
+        {!isExisting && <button className="saved-button" disabled={Boolean(pendingPhotos || saving)} onClick={() => save(false)}>Guardar y siguiente estancia</button>}
+        <button className="primary-button" disabled={Boolean(pendingPhotos || saving || (isExisting && !hasUnsavedChanges))} onClick={() => save(isExisting ? false : true)}><Icon name="save" size={20}/>{isExisting ? 'Guardar cambios' : 'Guardar y finalizar'}</button>
       </div>
     </div>
   </main>
