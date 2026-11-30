@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { budgetChoices, budgetId, createBudget, GEOMETRIES, lineGeometry, lineMode, MODES, valueLine } from './data/budgets.js'
 import { normalizeDecimal } from './data/decimals.js'
-import { buildBudgetPdf } from './data/budgetPdf.js'
+import { buildBudgetPdf, documentType, DOCUMENT_TYPES } from './data/budgetPdf.js'
 import hizLogo from './assets/hiz.png?inline'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
@@ -24,6 +24,7 @@ const PDF_FORMATS = {
 function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) {
   const [pdfPreview, setPdfPreview] = useState(null)
   const [pdfFormat, setPdfFormat] = useState('simple')
+  const [pdfDocumentType, setPdfDocumentType] = useState('budget')
   const [sharingPdf, setSharingPdf] = useState(false)
   useEffect(() => () => {
     if (pdfPreview) URL.revokeObjectURL(pdfPreview)
@@ -65,9 +66,10 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
 
   async function generatePdf(share = false) {
     try {
-      const blob = buildBudgetPdf(budget, new Date(), pdfFormat, hizLogo).output('blob')
+      const document = documentType(pdfDocumentType)
+      const blob = buildBudgetPdf(budget, new Date(), pdfFormat, hizLogo, pdfDocumentType).output('blob')
       if (share) {
-        const file = new File([blob], 'presupuesto-hiz.pdf', { type: 'application/pdf' })
+        const file = new File([blob], document.filename, { type: 'application/pdf' })
         if (navigator.share && navigator.canShare?.({ files: [file] })) {
           setSharingPdf(true)
           try {
@@ -195,6 +197,15 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
         {notice && <p className="notice" role="status">{notice}</p>}
       </div>
       <div className="save-actions">
+        <label className="field"><span>Tipo de documento</span>
+          <select value={pdfDocumentType} disabled={sharingPdf} onChange={(event) => {
+            setPdfPreview(null)
+            setPdfDocumentType(event.target.value)
+          }}>
+            {Object.entries(DOCUMENT_TYPES).map(([key, document]) =>
+              <option key={key} value={key}>{document.title}</option>)}
+          </select>
+        </label>
         <label className="field"><span>Formato del PDF</span>
           <select value={pdfFormat} disabled={sharingPdf} onChange={(event) => {
             setPdfPreview(null)
@@ -208,14 +219,14 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
         <button className="primary-button" disabled={saving || invalid || !dirty} onClick={save}>Guardar borrador</button>
       </div>
     </section>
-    {pdfPreview && <section className="room-card budget-pdf" aria-label="Vista previa del presupuesto PDF">
-      <h2>Presupuesto PDF</h2>
+    {pdfPreview && <section className="room-card budget-pdf" aria-label={`Vista previa de ${documentType(pdfDocumentType).title.toLowerCase()} PDF`}>
+      <h2>{documentType(pdfDocumentType).title} PDF</h2>
       <div className="save-actions">
         <a className="primary-button" href={pdfPreview} target="_blank" rel="noopener">Ver PDF</a>
-        <a className="saved-button" href={pdfPreview} download="presupuesto-hiz.pdf">Descargar PDF</a>
+        <a className="saved-button" href={pdfPreview} download={documentType(pdfDocumentType).filename}>Descargar PDF</a>
         <button className="saved-button" onClick={() => setPdfPreview(null)}>Cerrar vista previa</button>
       </div>
-      <iframe src={pdfPreview} title="Vista previa del presupuesto PDF"/>
+      <iframe src={pdfPreview} title={`Vista previa de ${documentType(pdfDocumentType).title.toLowerCase()} PDF`}/>
     </section>}
   </>
 }

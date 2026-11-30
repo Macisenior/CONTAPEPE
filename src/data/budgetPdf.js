@@ -7,6 +7,13 @@ const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR
 const quantities = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 4 })
 const clean = (value) => String(value ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim()
 
+export const DOCUMENT_TYPES = {
+  budget: { title: 'Presupuesto', pdfTitle: 'Presupuesto HIZ', filename: 'presupuesto-hiz.pdf' },
+  deliveryNote: { title: 'Albarán de venta', pdfTitle: 'Albarán de venta HIZ', filename: 'albaran-venta-hiz.pdf' },
+}
+
+export const documentType = (type) => DOCUMENT_TYPES[type] ?? DOCUMENT_TYPES.budget
+
 export function budgetPdfRows(budget) {
   const grouped = new Map()
   const rooms = budget.lines.filter(({ included }) => included).map((line) => {
@@ -35,9 +42,10 @@ export function budgetPdfRows(budget) {
   return { rooms, groups: [...grouped.values()], total: rooms.reduce((sum, row) => sum + row.cents, 0) }
 }
 
-export function buildBudgetPdf(budget, date = new Date(), format = 'simple', logo) {
+export function buildBudgetPdf(budget, date = new Date(), format = 'simple', logo, type = 'budget') {
   const pdf = new jsPDF({ format: 'a4', unit: 'mm', compress: true })
-  pdf.setProperties({ title: 'Presupuesto HIZ', author: 'HIZ' })
+  const document = documentType(type)
+  pdf.setProperties({ title: document.pdfTitle, author: 'HIZ' })
   const { rooms, groups, total } = budgetPdfRows(budget)
   const simple = format === 'simple'
   const issued = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'Europe/Madrid' }).format(date)
@@ -56,7 +64,7 @@ export function buildBudgetPdf(budget, date = new Date(), format = 'simple', log
       const scale = 18 / Math.max(width, height)
       pdf.addImage(logo, 'PNG', 16, (25 - height * scale) / 2, width * scale, height * scale, 'hiz')
     }
-    text('Presupuesto', 194, 11, { size: 17, bold: true, color: '#ffffff', align: 'right' })
+    text(document.title, 194, 11, { size: 17, bold: true, color: '#ffffff', align: 'right' })
     text(issued, 194, 18, { size: 9, color: '#ffffff', align: 'right' })
     y = 35
   }
