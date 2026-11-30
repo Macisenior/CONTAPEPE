@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "CONTAPEPE",
+  "short_name": "CONTAPEPE",
+  "description": "Mediciones para trabajos de pintura",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#152a22",
+  "background_color": "#152a22",
+  "icons": [
+    { "src": "icons/contapepe-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/contapepe-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
