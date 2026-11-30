@@ -2,6 +2,37 @@
 
 Aplicación de mediciones para trabajos de pintura.
 
+## Manual de uso
+
+Abre [CONTAPEPE](https://macisenior.github.io/CONTAPEPE/) e inicia sesión con tu cuenta autorizada.
+
+### Medir una obra
+
+En **Mediciones**, indica el cliente y la dirección. Selecciona el tipo de estancia e introduce las medidas. Puedes añadir horas y fotos desde **Cámara** o **Galería**. Usa **Guardar y siguiente estancia** para continuar midiendo o **Guardar y finalizar** para volver al listado. Desde **Obras y clientes** puedes buscar una obra, abrirla y editar sus datos o estancias.
+
+### Preparar un presupuesto o albarán
+
+1. Abre una obra y pulsa **Presupuesto**, o entra en **Presupuestos** y selecciona la obra.
+2. Revisa qué estancias incluyes, los precios por metro cuadrado u hora y las descripciones. Usa **Guardar borrador** para conservar esa valoración.
+3. En **Tipo de documento**, elige **Presupuesto** (predeterminado) o **Albarán de venta**. Ambos usan las mismas mediciones, descripciones e importes. El selector solo cambia el documento que se genera.
+4. Elige el **Formato del PDF**:
+   - **Simplificado por estancias:** una fila por estancia con la descripción resumida y su importe.
+   - **Detallado por estancias:** desglosa los trabajos de cada estancia con cantidades, precios unitarios, importes y subtotales.
+   - **Agrupado por trabajos:** reúne las partidas que tienen la misma descripción, unidad y precio unitario, aunque procedan de distintas estancias.
+5. Pulsa **Generar PDF**. Usa **Ver PDF** para abrir la vista previa o **Descargar PDF** para guardar `presupuesto-hiz.pdf` o `albaran-venta-hiz.pdf`.
+
+### Compartir por WhatsApp
+
+Pulsa **Compartir PDF** y elige WhatsApp si aparece en el menú de compartir del dispositivo. Si el navegador no permite compartir archivos directamente, usa **Descargar PDF** y adjunta el archivo desde WhatsApp. Comprueba el tipo de documento y el formato antes de enviarlo.
+
+### Instalar CONTAPEPE como aplicación
+
+- **Android (Chrome):** abre CONTAPEPE, entra en el menú del navegador y busca **Instalar aplicación** o **Añadir a pantalla de inicio**.
+- **iPhone (Safari):** abre CONTAPEPE, pulsa **Compartir → Añadir a pantalla de inicio** y confirma con **Añadir**. Si aparece **Abrir como app web**, déjalo activado.
+- **Ordenador (Chrome o Edge):** abre CONTAPEPE y pulsa el icono de instalación de la barra de direcciones o busca la opción de instalar en el menú del navegador.
+
+Después podrás abrir CONTAPEPE desde el icono del rodillo. Inicia sesión por primera vez con conexión. Cuando vuelvas a tener conexión tras trabajar sin ella, deja la aplicación abierta hasta que se complete la sincronización. Para guardar una copia, entra en **Configuración → Descargar copia**.
+
 ## Iniciar en desarrollo
 
 ```powershell
