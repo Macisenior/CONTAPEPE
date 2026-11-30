@@ -187,7 +187,29 @@ select { appearance:none; background-image:linear-gradient(45deg,transparent 50%
 .budget-header .field { width:min(100%,190px); }
 .budget-header p { margin:4px 0 0; }
 .budget-page h2 { margin-bottom:10px; }
-.budget-draft { flex-wrap:wrap; text-align:left; overflow-wrap:anywhere; }
+.budget-launcher { background:var(--forest); color:white; border-radius:18px; padding:clamp(14px,3vw,22px); }
+.budget-launcher .primary-button { background:var(--lime); color:var(--forest); min-height:48px; justify-content:center; }
+.budget-launcher :is(button,select):focus-visible { outline-color:white; }
+.draft-section { margin-top:28px; }
+.draft-section h2 { margin-bottom:14px; }
+.draft-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:14px; align-items:start; }
+.draft-card { padding:16px; border:1px solid var(--line); border-top:3px solid #8daf99; border-radius:15px; background:white; box-shadow:0 6px 18px #173a2d0d; overflow-wrap:anywhere; }
+.draft-card-heading { display:flex; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; align-items:start; }
+.draft-card-heading > div:first-child { flex:1 1 130px; min-width:0; }
+.draft-card h3 { margin:0 0 4px; font-size:1.12rem; }
+.draft-card p { margin:0; color:#53635a; font-size:.85rem; }
+.draft-amount { padding:6px 10px; border-radius:10px; background:#edf4eb; color:var(--forest); }
+.draft-amount strong { font-size:1.18rem; }
+.draft-amount small { display:block; text-align:right; }
+.draft-meta { display:flex; gap:6px 12px; flex-wrap:wrap; margin:13px 0; color:#53635a; font-size:.82rem; }
+.draft-open { width:100%; min-height:44px; justify-content:space-between; text-align:left; color:var(--forest); }
+.draft-open:hover { background:#d8e6d7; }
+.draft-archive { margin-top:9px; color:#53635a; font-size:.82rem; }
+.draft-archive summary { cursor:pointer; padding:7px 2px; }
+.draft-archive ul { margin:4px 0; padding-left:20px; }
+@media (max-width:640px) {
+  .budget-launcher .primary-button { width:100%; min-width:0; }
+}
 .budget-room { background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
 .budget-room > .room-card { border:0; box-shadow:none; padding-top:0; }
 .budget-room .budget-summary { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto; overflow-wrap:anywhere; min-height:44px; }

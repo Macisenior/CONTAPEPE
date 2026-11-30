@@ -6,6 +6,30 @@ import hizLogo from './assets/hiz.png?inline'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
+const draftDate = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'Europe/Madrid' })
+
+function DraftCard({ draft, archived, count, onOpen }) {
+  const included = draft.lines.filter((line) => line.included)
+  const total = included.reduce((sum, line) => sum + valueLine(line, draft.rate).cents, 0)
+  const date = new Date(draft.updatedAt)
+  return <article className="draft-card">
+    <div className="draft-card-heading">
+      <div><h3>{draft.client}</h3><p>{draft.address || 'Sin dirección'}</p></div>
+      <div className="draft-amount"><strong>{money.format(total / 100)}</strong><small>sin IVA</small></div>
+    </div>
+    <div className="draft-meta">
+      <span>{Number.isNaN(date.getTime()) ? 'Sin fecha' : <time dateTime={date.toISOString()}>{draftDate.format(date)}</time>}</span>
+      <span>{included.length} {included.length === 1 ? 'estancia incluida' : 'estancias incluidas'}</span>
+    </div>
+    <button className="saved-button draft-open" onClick={onOpen} aria-label={`${count > 1 ? 'Revisar borradores' : 'Continuar editando'} de ${draft.client}`}>
+      {count > 1 ? `Revisar ${count} borradores` : 'Continuar editando'} <span aria-hidden="true">›</span>
+    </button>
+    {archived.length > 0 && <details className="draft-archive">
+      <summary>Borradores archivados ({archived.length})</summary>
+      <ul>{archived.map((item) => <li key={item.id}>{new Date(item.updatedAt).toLocaleString('es-ES')} · {item.lines.length} estancias · {money.format(Number(normalizeDecimal(item.rate)))} / m²</li>)}</ul>
+    </details>}
+  </article>
+}
 
 function Decimal({ label, value, onChange, placeholder }) {
   return <label className="field"><span>{label}</span>
@@ -283,7 +307,7 @@ export default function Budgets({ works, workspace, leaveGuard, initialWorkId })
       persisted={workspace.items.some(({ id }) => id === active.id)}
       onBack={() => setActive(null)} onSave={persist}/> : <>
       <div className="page-heading"><h1>Presupuestos</h1></div>
-      <div className="budget-picker">
+      <div className="budget-picker budget-launcher">
         <label className="field"><span>Obra para presupuestar</span>
           <select value={workId} onChange={(event) => setWorkId(event.target.value)}>
             <option value="">Selecciona una obra</option>
@@ -302,23 +326,17 @@ export default function Budgets({ works, workspace, leaveGuard, initialWorkId })
           <button className="saved-button" disabled={resolving} onClick={() => keep(draft)}>Conservar este borrador</button>
         </div>)}</div>
       </section>}
-      <h2>Borradores guardados</h2>
-      <div className="room-list">
+      <section className="draft-section" aria-labelledby="saved-drafts-heading">
+      <h2 id="saved-drafts-heading">Borradores guardados</h2>
+      <div className="draft-grid">
         {groups.map((id) => {
           const { choices, archived } = budgetChoices(workspace.items, id)
           const [item] = choices
-          return <div key={id}>
-            <button className="saved-button budget-draft" onClick={() => open(id)}>
-              <strong>{item.client}</strong><span>{item.address} · {new Date(item.updatedAt).toLocaleString('es-ES')}</span>
-              {choices.length > 1 && <span>{choices.length} borradores por revisar</span>}
-            </button>
-            {archived.length > 0 && <details><summary>Borradores archivados ({archived.length})</summary>
-              {archived.map((draft) => <p key={draft.id}>{new Date(draft.updatedAt).toLocaleString('es-ES')} · {draft.lines.length} estancias · {money.format(Number(normalizeDecimal(draft.rate)))} / m²</p>)}
-            </details>}
-          </div>
+          return <DraftCard key={id} draft={item} archived={archived} count={choices.length} onOpen={() => open(id)}/>
         })}
         {!workspace.items.length && workspace.ready && <p>Aún no hay borradores guardados.</p>}
       </div>
+      </section>
     </>}
   </main>
 }
