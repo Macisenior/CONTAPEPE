@@ -10,7 +10,6 @@ const SECTIONS = [
   { id: 'measurements', title: 'Mediciones', description: 'Registra medidas, horas y fotografías por estancia.', icon: 'ruler', active: true },
   { id: 'budgets', title: 'Presupuestos', description: 'Valora las mediciones de tus obras y guarda borradores.', icon: 'document', active: true },
   { id: 'projects', title: 'Obras y clientes', description: 'Centraliza tus obras y datos de clientes.', icon: 'building', active: true },
-  { id: 'treyder', title: 'Treyder', description: 'Próximamente: preparación de exportaciones.', icon: 'transfer' },
   { id: 'settings', title: 'Configuración', description: 'Gestiona tus copias de seguridad e importa obras.', icon: 'settings', active: true },
 ]
 
@@ -67,7 +66,7 @@ function Header({ page, onNavigate }) {
     }
   }}>
     <button className="brand" onClick={() => select('home')} aria-label="CONTAPEPE, ir a Inicio">
-      <span className="brand-mark">C</span><span>CONTAPEPE</span>
+      <img className="brand-mark" src={import.meta.env.BASE_URL + 'icons/contapepe-192.png'} alt=""/><span>CONTAPEPE</span>
     </button>
     <button className="menu-toggle saved-button" aria-expanded={expanded} aria-controls="main-nav"
       onClick={() => setExpanded(!expanded)}>Menú <span aria-hidden="true">☰</span></button>
@@ -78,16 +77,22 @@ function Header({ page, onNavigate }) {
   </header>
 }
 
-function Home({ onOpen }) {
+function Home({ onOpen, lastWork }) {
   return <>
     <main>
       <section className="hero">
-        <div className="hero-copy"><span className="eyebrow">MEDICIONES Y PRESUPUESTOS</span><h1>Tu trabajo, bien medido.</h1><p>Organiza cada obra desde el primer vistazo. Sencillo en el móvil, claro en cualquier pantalla.</p></div>
-        <div className="hero-art" aria-hidden="true"><div className="paint-block"></div><div className="roller"><span></span></div><div className="measure-line">2,85 m</div></div>
+        <div className="hero-copy">
+          <h1>Obras de pintura</h1>
+          <p>Mediciones, presupuestos y albaranes.</p>
+          {lastWork && <button className="saved-button" onClick={() => onOpen('measurements', { work: lastWork })}>
+            <Icon name="arrow" size={18}/> Continuar última obra
+          </button>}
+        </div>
+        <img className="hero-icon" src={import.meta.env.BASE_URL + 'icons/contapepe-512.png'} alt=""/>
       </section>
-      <section className="section-wrap"><div className="section-heading"><div><span className="eyebrow">ESPACIO DE TRABAJO</span><h2>¿Qué quieres hacer?</h2></div></div>
-        <div className="card-grid">{SECTIONS.map((section) => <button key={section.id} className={`nav-card ${section.active ? 'active' : ''}`} onClick={() => section.active && onOpen(section.id)} disabled={!section.active}>
-          <span className="card-icon"><Icon name={section.icon}/></span><span className="card-copy"><strong>{section.title}</strong><small>{section.description}</small></span>{section.active ? <span className="card-action"><Icon name="arrow"/></span> : <span className="soon">PRÓXIMAMENTE</span>}
+      <section className="section-wrap" aria-label="Accesos de trabajo">
+        <div className="card-grid">{SECTIONS.map((section) => <button key={section.id} className="nav-card active" onClick={() => onOpen(section.id)}>
+          <span className="card-icon"><Icon name={section.icon}/></span><span className="card-copy"><strong>{section.title}</strong><small>{section.description}</small></span><span className="card-action"><Icon name="arrow"/></span>
         </button>)}</div>
       </section>
     </main>
@@ -437,9 +442,7 @@ export default function App({ namespace, uid, onLogout }) {
     </div>
     {notice && <p className="workspace-state notice" role="status">{notice}</p>}
     {workspace.ready && page === 'home' && <>
-      {lastWork && <div className="workspace-state"><button className="saved-button"
-        onClick={() => navigate('measurements', { work: lastWork })}>Continuar última obra</button></div>}
-      <Home onOpen={navigate}/>
+      <Home onOpen={navigate} lastWork={lastWork}/>
     </>}
     {workspace.ready && budgets.ready && page === 'budgets' && <Budgets key={id ?? 'list'} initialWorkId={id} works={works} workspace={budgets} leaveGuard={leaveGuard}/>}
     {workspace.ready && page === 'settings' && <Settings onBackup={backup} onRestore={restore} onImport={() => restore()}/>}
