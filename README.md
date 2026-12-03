@@ -21,6 +21,16 @@ En **Mediciones**, indica el cliente y la dirección. Selecciona el tipo de esta
    - **Agrupado por trabajos:** reúne las partidas que tienen la misma descripción, unidad y precio unitario, aunque procedan de distintas estancias.
 5. Pulsa **Generar PDF**. Usa **Ver PDF** para abrir la vista previa o **Descargar PDF** para guardar `presupuesto-hiz.pdf` o `albaran-venta-hiz.pdf`.
 
+### Exportar un presupuesto a Treyder
+
+1. Abre el presupuesto y revisa las estancias incluidas. Para fijar el precio completo de una estancia, abre su detalle, elige **Modalidad de valoración → Importe directo** e introduce el importe sin IVA. Guarda el borrador si quieres conservar esa valoración.
+2. En **Formato para Treyder**, elige **Simplificado por estancia** para obtener una partida por estancia, o **Detallado por mediciones** para desglosar superficies y horas. El detallado agrupa paredes y techo de la misma estancia cuando tienen el mismo precio unitario. Un importe directo siempre lleva cantidad 1.
+3. Pulsa **Exportar a Treyder**. Guarda el archivo `.xls`, identificado por cliente, fecha, hora y formato. Anota el número de partidas, las filas de importación y el total sin IVA que muestra CONTAPEPE.
+4. En Treyder, abre el presupuesto de destino y usa la importación de líneas desde Excel con la plantilla de importación guardada. Selecciona el archivo y el intervalo indicado por CONTAPEPE. La primera fila se deja vacía, así que la importación empieza en la fila 2.
+5. Si revisas la asignación de columnas, usa **A** para código de artículo (siempre 1), **B** para concepto, **C** para cantidad y **D** para precio unitario sin IVA. Comprueba en Treyder el número de partidas y el total sin IVA antes de dar por buena la importación.
+
+Si CONTAPEPE avisa de que el redondeo por partida del detallado no cuadra con el presupuesto, exporta en formato simplificado para conservar el total exacto.
+
 ### Compartir por WhatsApp
 
 Pulsa **Compartir PDF** y elige WhatsApp si aparece en el menú de compartir del dispositivo. Si el navegador no permite compartir archivos directamente, usa **Descargar PDF** y adjunta el archivo desde WhatsApp. Comprueba el tipo de documento y el formato antes de enviarlo.

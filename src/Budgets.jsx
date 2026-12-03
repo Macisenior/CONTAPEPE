@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { budgetChoices, budgetId, createBudget, GEOMETRIES, lineGeometry, lineMode, MODES, valueLine } from './data/budgets.js'
 import { normalizeDecimal } from './data/decimals.js'
 import { buildBudgetPdf, documentType, DOCUMENT_TYPES } from './data/budgetPdf.js'
+import { exportTreyder, TREYDER_FORMATS } from './data/treyder.js'
 import hizLogo from './assets/hiz.png?inline'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
@@ -48,6 +49,8 @@ const PDF_FORMATS = {
 function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) {
   const [pdfPreview, setPdfPreview] = useState(null)
   const [pdfFormat, setPdfFormat] = useState('simple')
+  const [treyderFormat, setTreyderFormat] = useState('simplificado')
+  const [exportingTreyder, setExportingTreyder] = useState(false)
   const [pdfDocumentType, setPdfDocumentType] = useState('budget')
   const [sharingPdf, setSharingPdf] = useState(false)
   useEffect(() => () => {
@@ -82,11 +85,24 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
     }
     return sum
   }, { area: 0, hours: 0, cents: 0, pending: false })
-  const numericFields = ['rate', 'wallRate', 'ceilingRate', 'wallDeduction', 'ceilingDeduction', 'hours', 'hourlyRate']
+  const numericFields = ['rate', 'wallRate', 'ceilingRate', 'wallDeduction', 'ceilingDeduction', 'hours', 'hourlyRate', 'directAmount']
   const invalid = !normalizeDecimal(budget.rate) ||
     budget.lines.some((line) => numericFields.some((field) => normalizeDecimal(line[field]) === null))
 
   const pdfDisabled = sharingPdf || saving || invalid || total.pending || !budget.lines.some((line) => line.included)
+
+  async function generateTreyder() {
+    setExportingTreyder(true)
+    setNotice('')
+    try {
+      const { rows, firstRow, lastRow, total: cents } = await exportTreyder(budget, treyderFormat)
+      setNotice(`Treyder: ${rows.length} ${rows.length === 1 ? 'partida' : 'partidas'}. Filas de importación: ${firstRow}–${lastRow}. Total sin IVA: ${money.format(cents / 100)}.`)
+    } catch (error) {
+      setNotice(error.message || 'No se pudo generar el Excel para Treyder.')
+    } finally {
+      setExportingTreyder(false)
+    }
+  }
 
   async function generatePdf(share = false) {
     try {
@@ -156,10 +172,10 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
           const walls = ['shared', 'separate', 'walls'].includes(mode)
           const ceiling = ['shared', 'separate', 'ceiling'].includes(mode)
           const modes = geometry === 'room' ? Object.keys(MODES)
-            : [geometry === 'vertical' ? 'walls' : 'ceiling', 'hours']
+            : [geometry === 'vertical' ? 'walls' : 'ceiling', 'hours', 'direct']
           const modeLabel = (key) => geometry === 'vertical' && key === 'walls' ? 'Superficie vertical' : MODES[key]
           const areaLabel = (area) => area === null ? '—' : number.format(area)
-          const summary = geometry === 'vertical' ? `${areaLabel(value.walls)} m² verticales`
+          const summary = mode === 'direct' ? 'Importe directo' : geometry === 'vertical' ? `${areaLabel(value.walls)} m² verticales`
             : geometry === 'ceiling' ? `${areaLabel(value.ceiling)} m² techo`
             : `${areaLabel(value.walls)} m² paredes · ${areaLabel(value.ceiling)} m² techo`
           return <article className="budget-room" key={line.id}>
@@ -185,15 +201,16 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
                   </select>
                   <small className="budget-mode-label">{modeLabel(mode)}</small>
                 </label>
-                {line.mode !== 'hours' && field('rate', 'Precio de estancia (€/m²)', 'Precio general')}
+                {mode === 'direct' && field('directAmount', 'Importe directo sin IVA (€)')}
+                {mode !== 'direct' && line.mode !== 'hours' && field('rate', 'Precio de estancia (€/m²)', 'Precio general')}
                 {walls && mode !== 'shared' && field('wallRate', geometry === 'vertical' ? 'Precio de superficie vertical (€/m²)' : 'Precio de paredes (€/m²)', 'Precio de estancia o general')}
                 {ceiling && mode !== 'shared' && field('ceilingRate', 'Precio de techo (€/m²)', 'Precio de estancia o general')}
                 {walls && field('wallDeduction', geometry === 'vertical' ? 'Descuento de superficie (m²)' : 'Descuento paredes (m²)', '0')}
                 {ceiling && field('ceilingDeduction', 'Descuento techo (m²)', '0')}
-                {line.mode !== 'hours' && <label className="budget-check"><input type="checkbox" checked={line.addHours}
+                {mode !== 'direct' && line.mode !== 'hours' && <label className="budget-check"><input type="checkbox" checked={line.addHours}
                   onChange={(event) => updateLine(line.id, 'addHours', event.target.checked)}/> Añadir el coste de las horas al de la superficie</label>}
-                {field('hours', 'Horas presupuestadas')}
-                {field('hourlyRate', 'Precio por hora (€)')}
+                {mode !== 'direct' && field('hours', 'Horas presupuestadas')}
+                {mode !== 'direct' && field('hourlyRate', 'Precio por hora (€)')}
                 <label className="field"><span>Descripción resumida para el PDF</span>
                   <textarea rows={2} value={line.description ?? ''} onChange={(event) =>
                     updateLine(line.id, 'description', event.target.value)}/>
@@ -240,6 +257,12 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
         </label>
         <button className="saved-button" onClick={() => generatePdf()} disabled={pdfDisabled}>Generar PDF</button>
         <button className="saved-button" onClick={() => generatePdf(true)} disabled={pdfDisabled}>Compartir PDF</button>
+        <label className="field"><span>Formato para Treyder</span>
+          <select value={treyderFormat} disabled={exportingTreyder} onChange={(event) => setTreyderFormat(event.target.value)}>
+            {Object.entries(TREYDER_FORMATS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <button className="saved-button" onClick={generateTreyder} disabled={pdfDisabled || exportingTreyder}>Exportar a Treyder</button>
         <button className="primary-button" disabled={saving || invalid || !dirty} onClick={save}>Guardar borrador</button>
       </div>
     </section>

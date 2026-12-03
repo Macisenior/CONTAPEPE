@@ -16,6 +16,7 @@ export const MODES = {
   walls: 'Solo paredes',
   ceiling: 'Solo techo',
   hours: 'Solo horas de trabajo',
+  direct: 'Importe directo',
 }
 
 export const GEOMETRIES = {
@@ -29,7 +30,7 @@ export function lineGeometry(line) {
 }
 
 export function lineMode(line) {
-  if (line.mode === 'hours') return 'hours'
+  if (line.mode === 'hours' || line.mode === 'direct') return line.mode
   const geometry = lineGeometry(line)
   if (geometry === 'vertical') return 'walls'
   if (geometry === 'ceiling') return 'ceiling'
@@ -60,6 +61,17 @@ export function valueLine(line, generalRate, includeItems = false) {
   const footprint = width !== null && length !== null
   const geometry = lineGeometry(line)
   const mode = lineMode(line)
+  if (mode === 'direct') {
+    const amount = parse(line.directAmount)
+    const cents = Math.round((amount ?? 0) * 100 + 1e-7)
+    return {
+      walls: null, ceiling: null, area: 0, hours: 0, cents,
+      errors: amount === null ? ['Indica el importe directo.'] : [],
+      ...(includeItems && { items: [
+        { key: 'direct', label: 'Importe directo', quantity: 1, unit: 'ud', rate: cents / 100, amount: cents / 100 },
+      ] }),
+    }
+  }
   const ceiling = geometry !== 'vertical' && footprint ? width * length : null
   const walls = geometry === 'vertical'
     ? (width !== null && height !== null ? width * height : null)
