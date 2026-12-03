@@ -217,6 +217,11 @@ select { appearance:none; background-image:linear-gradient(45deg,transparent 50%
 .budget-summary strong::before { content:'▸ '; }
 .budget-room details[open] .budget-summary strong::before { content:'▾ '; }
 .budget-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; padding-top:12px; }
+.received-lines { margin-top: 16px; }
+.received-description { margin-top: 12px; }
+.received-description pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.received-measurement { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.received-line-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
 .budget-check { display:flex; align-items:center; gap:8px; padding:4px 14px; min-height:44px; font-size:.85rem; }
 .budget-check input { width:18px; min-height:18px; height:18px; accent-color:var(--forest); flex:none; }
 .budget-sr { position:absolute; clip-path:inset(50%); }

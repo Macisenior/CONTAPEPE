@@ -3,6 +3,7 @@ import { budgetChoices, budgetId, createBudget, GEOMETRIES, lineGeometry, lineMo
 import { normalizeDecimal } from './data/decimals.js'
 import { buildBudgetPdf, documentType, DOCUMENT_TYPES } from './data/budgetPdf.js'
 import { exportTreyder, TREYDER_FORMATS } from './data/treyder.js'
+import { RECEIVED, receivedSummary } from './data/received.js'
 import hizLogo from './assets/hiz.png?inline'
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
@@ -10,17 +11,20 @@ const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR
 const draftDate = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'Europe/Madrid' })
 
 function DraftCard({ draft, archived, count, onOpen }) {
+  const received = draft.kind === RECEIVED
   const included = draft.lines.filter((line) => line.included)
-  const total = included.reduce((sum, line) => sum + valueLine(line, draft.rate).cents, 0)
+  const total = received ? receivedSummary(draft).cents : included.reduce((sum, line) => sum + valueLine(line, draft.rate).cents, 0)
   const date = new Date(draft.updatedAt)
   return <article className="draft-card">
     <div className="draft-card-heading">
-      <div><h3>{draft.client}</h3><p>{draft.address || 'Sin dirección'}</p></div>
+      <div><h3>{draft.client || 'Sin cliente'}</h3><p>{draft.address || (received ? 'Sin obra' : 'Sin dirección')}</p></div>
       <div className="draft-amount"><strong>{money.format(total / 100)}</strong><small>sin IVA</small></div>
     </div>
     <div className="draft-meta">
       <span>{Number.isNaN(date.getTime()) ? 'Sin fecha' : <time dateTime={date.toISOString()}>{draftDate.format(date)}</time>}</span>
-      <span>{included.length} {included.length === 1 ? 'estancia incluida' : 'estancias incluidas'}</span>
+      {received && <span>Mediciones recibidas</span>}
+      <span>{included.length} {received ? (included.length === 1 ? 'partida incluida' : 'partidas incluidas')
+        : (included.length === 1 ? 'estancia incluida' : 'estancias incluidas')}</span>
     </div>
     <button className="saved-button draft-open" onClick={onOpen} aria-label={`${count > 1 ? 'Revisar borradores' : 'Continuar editando'} de ${draft.client}`}>
       {count > 1 ? `Revisar ${count} borradores` : 'Continuar editando'} <span aria-hidden="true">›</span>
@@ -278,7 +282,7 @@ function BudgetForm({ initial, persisted, onSave, onBack, leaveGuard, source }) 
   </>
 }
 
-export default function Budgets({ works, workspace, leaveGuard, initialWorkId }) {
+export default function Budgets({ works, workspace, leaveGuard, initialWorkId, onReceived }) {
   const [workId, setWorkId] = useState(initialWorkId ?? '')
   const [active, setActive] = useState(null)
   const [resolveId, setResolveId] = useState(null)
@@ -355,7 +359,8 @@ export default function Budgets({ works, workspace, leaveGuard, initialWorkId })
         {groups.map((id) => {
           const { choices, archived } = budgetChoices(workspace.items, id)
           const [item] = choices
-          return <DraftCard key={id} draft={item} archived={archived} count={choices.length} onOpen={() => open(id)}/>
+          return <DraftCard key={id} draft={item} archived={archived} count={choices.length}
+            onOpen={() => item.kind === RECEIVED ? onReceived(item) : open(id)}/>
         })}
         {!workspace.items.length && workspace.ready && <p>Aún no hay borradores guardados.</p>}
       </div>

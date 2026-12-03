@@ -31,6 +31,17 @@ En **Mediciones**, indica el cliente y la dirección. Selecciona el tipo de esta
 
 Si CONTAPEPE avisa de que el redondeo por partida del detallado no cuadra con el presupuesto, exporta en formato simplificado para conservar el total exacto.
 
+### Valorar mediciones recibidas
+
+1. En la portada, pulsa **Valorar mediciones recibidas**. Selecciona un PDF de hasta 10 MB o usa **Añadir partida manual**. La lectura del PDF se realiza en el navegador.
+2. Confirma el cliente y la obra, revisa las cantidades finales y añade los precios unitarios. Si una partida aparece como **Pendiente de revisión**, contrástala con el original, corrígela si hace falta y márcala como revisada. Un PDF escaneado se puede consultar desde **Ver PDF original** para introducir las partidas a mano.
+3. Usa **Guardar borrador**. El presupuesto aparecerá en el listado de **Presupuestos** con la indicación **Mediciones recibidas** y se incluirá, con su PDF, en las copias de seguridad.
+4. Genera un presupuesto o albarán en PDF, compártelo o exporta a Treyder. En el Treyder simplificado cada partida tiene cantidad 1 y su importe completo. En el detallado se usan la cantidad y el precio unitario editados. El código de artículo de Treyder es siempre 1.
+
+Para valorar una partida por separado, despliega **Mediciones individuales** y cambia el **Modo de valoración**. Al activarlo por primera vez, los parciales heredan el precio de la partida. Puedes editar sus cantidades y precios, desmarcar líneas o añadir otras. Las deducciones mantienen su signo negativo. El detallado muestra las líneas incluidas y el simplificado usa su importe conjunto. Si abriste un borrador creado antes de esta mejora, usa **Recuperar mediciones del PDF** para buscarlas en el original asociado.
+
+Después de guardar, espera a que **Presupuestos** indique **Sincronizado** antes de continuar en otro dispositivo. Para comprobar un Excel detallado en Treyder, coteja el total sin IVA y, si el presupuesto tiene deducciones, comprueba que las cantidades negativas se hayan importado con su signo.
+
 ### Compartir por WhatsApp
 
 Pulsa **Compartir PDF** y elige WhatsApp si aparece en el menú de compartir del dispositivo. Si el navegador no permite compartir archivos directamente, usa **Descargar PDF** y adjunta el archivo desde WhatsApp. Comprueba el tipo de documento y el formato antes de enviarlo.
@@ -44,6 +55,8 @@ Pulsa **Compartir PDF** y elige WhatsApp si aparece en el menú de compartir del
 Después podrás abrir CONTAPEPE desde el icono del rodillo. Inicia sesión por primera vez con conexión. Cuando vuelvas a tener conexión tras trabajar sin ella, deja la aplicación abierta hasta que se complete la sincronización. Para guardar una copia, entra en **Configuración → Descargar copia**.
 
 ## Iniciar en desarrollo
+
+Para probar la sincronización de mediciones recibidas en un entorno con Firebase, aplica a ese entorno la regla de `received-pdfs` de `storage.rules.example` con el UID autorizado correspondiente y las mismas condiciones CORS de descarga de los adjuntos. El PDF se sincroniza al guardar, por Firebase Storage, separado de los datos del presupuesto.
 
 ```powershell
 npm install

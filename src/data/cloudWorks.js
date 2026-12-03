@@ -3,6 +3,7 @@ import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage'
 import { openDB } from 'idb'
 import { db, storage } from './firebase.js'
 import { asDataUrl, resizePhoto } from './photos.js'
+import { RECEIVED } from './received.js'
 
 export function openLocalStore(namespace, workspaceKey = 'workspace') {
   const database = openDB('contapepe-v2', 1, {
@@ -23,18 +24,27 @@ export function openLocalStore(namespace, workspaceKey = 'workspace') {
   }
 }
 
-export async function uploadWork(uid, operation, entity = 'works') {
+export async function uploadWork(uid, operation, entity = 'works', { database = db, bucket = storage } = {}) {
   const { id, work, base, token } = operation
-  const reference = doc(db, 'users', uid, entity, id)
+  const reference = doc(database, 'users', uid, entity, id)
   const previous = (await getDocFromServer(reference)).data()
   if (previous?.revision === token) return previous
   checkRevision(previous, base)
   if (entity === 'budgets') {
-    return runTransaction(db, async (transaction) => {
+    let remoteWork = work
+    if (work?.kind === RECEIVED && work.pdf) {
+      const path = previous?.pdf?.path ?? `users/${uid}/received-pdfs/${id}/${token}.pdf`
+      if (!previous?.pdf?.path) {
+        const original = await (await fetch(work.pdf.dataUrl)).blob()
+        await uploadBytes(ref(bucket, path), original, { contentType: 'application/pdf' })
+      }
+      remoteWork = { ...work, pdf: { path, name: work.pdf.name } }
+    }
+    return runTransaction(database, async (transaction) => {
       const latest = (await transaction.get(reference)).data()
       if (latest?.revision === token) return latest
       checkRevision(latest, base)
-      const result = { ...work, revision: token }
+      const result = { ...remoteWork, revision: token }
       transaction.set(reference, result)
       return result
     })
@@ -119,9 +129,24 @@ export async function cleanRetiredPhotos(database, reference, work, removeFile) 
   })
 }
 
-export async function downloadWorks(uid, known = [], entity = 'works') {
-  const snapshot = await getDocsFromServer(collection(db, 'users', uid, entity))
-  if (entity === 'budgets') return snapshot.docs.map((document) => document.data())
+export async function downloadWorks(uid, known = [], entity = 'works', {
+  database = db, bucket = storage, readPdf = async (path) => asDataUrl(await getBlob(ref(bucket, path))),
+} = {}) {
+  const snapshot = await getDocsFromServer(collection(database, 'users', uid, entity))
+  if (entity === 'budgets') return Promise.all(snapshot.docs.map(async (document) => {
+    const budget = document.data()
+    if (budget.kind !== RECEIVED || !budget.pdf?.path) return budget
+    const path = budget.pdf.path
+    const prefix = `users/${uid}/received-pdfs/${budget.id}/`
+    if (!path.startsWith(prefix) || !/^[\w-]+\.pdf$/.test(path.slice(prefix.length))) return budget
+    const cached = known.find(({ id, revision }) => id === budget.id && revision === budget.revision)
+    try {
+      const dataUrl = cached?.pdf?.dataUrl ?? await readPdf(path)
+      return { ...budget, pdf: { ...budget.pdf, dataUrl } }
+    } catch {
+      return budget
+    }
+  }))
   return Promise.all(snapshot.docs.map(async (document) => {
     const work = document.data()
     if (work.retiredPhotos?.length) {

@@ -1,4 +1,5 @@
 import { budgetPdfRows } from './budgetPdf.js'
+import { RECEIVED, receivedSummary, receivedValue } from './received.js'
 
 export const TREYDER_FORMATS = {
   simplificado: 'Simplificado por estancia',
@@ -6,6 +7,18 @@ export const TREYDER_FORMATS = {
 }
 
 export function treyderRows(budget, format) {
+  if (budget.kind === RECEIVED) {
+    const { cents: total, ready } = receivedSummary(budget)
+    if (!ready) throw new Error('Revisa las partidas incluidas antes de exportar.')
+    const rows = budget.lines.filter(({ included }) => included).flatMap((line) => {
+      const { cents, quantity, price, items } = receivedValue(line)
+      const concept = line.concept.trim()
+      if (format === 'simplificado') return [[1, concept, 1, cents / 100]]
+      return items ? items.map((item) => [1, `${concept} - ${item.name}`, item.quantity, item.price])
+        : [[1, concept, quantity, price]]
+    })
+    return { rows, total, firstRow: 2, lastRow: rows.length + 1 }
+  }
   const { rooms, total } = budgetPdfRows(budget)
   const rows = rooms.flatMap(({ label, description, items, cents }) => {
     const room = label || 'Estancia'

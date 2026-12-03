@@ -6,7 +6,7 @@ export function offlineShell() {
     apply: 'build',
     generateBundle(_options, bundle) {
       const urls = ['./', './icons/contapepe-192.png', './icons/contapepe-512.png',
-        ...Object.keys(bundle).filter((path) => /\.(js|css)$/.test(path)).map((path) => './' + path)]
+        ...Object.keys(bundle).filter((path) => /\.(m?js|css)$/.test(path)).map((path) => './' + path)]
       const version = createHash('sha256').update(JSON.stringify(urls)).digest('hex').slice(0, 16)
       this.emitFile({
         type: 'asset',

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Budgets from './Budgets.jsx'
+import Received from './Received.jsx'
+import { newReceivedBudget, portableReceived, RECEIVED } from './data/received.js'
 import { createId, createRoom, createWork, roomLabel, ROOM_TYPES } from './data/works.js'
 
 import { normalizeRoom } from './data/decimals.js'
@@ -91,7 +93,9 @@ function Home({ onOpen, lastWork }) {
         <img className="hero-icon" src={import.meta.env.BASE_URL + 'icons/contapepe-512.png'} alt=""/>
       </section>
       <section className="section-wrap" aria-label="Accesos de trabajo">
-        <div className="card-grid">{SECTIONS.map((section) => <button key={section.id} className="nav-card active" onClick={() => onOpen(section.id)}>
+        <div className="card-grid">{[...SECTIONS, {
+          id: 'received', title: 'Valorar mediciones recibidas', description: 'Revisa partidas de un PDF o introdúcelas a mano.', icon: 'document',
+        }].map((section) => <button key={section.id} className="nav-card active" onClick={() => onOpen(section.id)}>
           <span className="card-icon"><Icon name={section.icon}/></span><span className="card-copy"><strong>{section.title}</strong><small>{section.description}</small></span><span className="card-action"><Icon name="arrow"/></span>
         </button>)}</div>
       </section>
@@ -337,7 +341,7 @@ function Settings({ onBackup, onRestore, onImport }) {
 
 function readRoute() {
   const [page, id] = location.hash.slice(2).split('/')
-  return { page: ['projects', 'measurements', 'settings', 'budgets'].includes(page) ? page : 'home', id: id || null }
+  return { page: ['projects', 'measurements', 'settings', 'budgets', 'received'].includes(page) ? page : 'home', id: id || null }
 }
 
 function DraftEditor({ store, initialWork, routeId, ...props }) {
@@ -408,7 +412,11 @@ export default function App({ namespace, uid, onLogout }) {
   }
 
   function backup() {
-    const blob = new Blob([JSON.stringify({ version: 1, works })], { type: 'application/json' })
+    if (!budgets.ready) { setNotice('Espera a que se abran los presupuestos antes de descargar la copia.'); return }
+    let received
+    try { received = portableReceived(budgets.items.filter(({ kind }) => kind === RECEIVED)) }
+    catch (error) { setNotice(error.message); return }
+    const blob = new Blob([JSON.stringify({ version: 1, works, received })], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -422,9 +430,12 @@ export default function App({ namespace, uid, onLogout }) {
       const envelope = file ? JSON.parse(await file.text()) : null
       if (file && envelope?.version !== 1) throw new Error('Versión de copia desconocida.')
       const records = file ? validateBackup(envelope.works) : readLegacy()
-      if (!records.length) { setNotice('No hay obras para importar.'); return }
-      const added = await workspace.importWorks(records)
-      setNotice(`Obras incorporadas: ${added}. Se conservaron las obras con identificadores repetidos.`)
+      const received = portableReceived(envelope?.received ?? [])
+      if (received.length && !budgets.ready) throw new Error('Espera a que se abran los presupuestos y vuelve a intentar la restauración.')
+      if (!records.length && !received.length) { setNotice('No hay obras ni mediciones recibidas para importar.'); return }
+      const added = records.length ? await workspace.importWorks(records) : 0
+      const addedReceived = received.length ? await budgets.importWorks(received) : 0
+      setNotice(`Obras incorporadas: ${added}. Presupuestos de mediciones recibidas incorporados: ${addedReceived}. Se conservaron los registros con identificadores repetidos.`)
     } catch (error) {
       setNotice(`Importación detenida. ${error.message}`)
     }
@@ -444,7 +455,14 @@ export default function App({ namespace, uid, onLogout }) {
     {workspace.ready && page === 'home' && <>
       <Home onOpen={navigate} lastWork={lastWork}/>
     </>}
-    {workspace.ready && budgets.ready && page === 'budgets' && <Budgets key={id ?? 'list'} initialWorkId={id} works={works} workspace={budgets} leaveGuard={leaveGuard}/>}
+    {workspace.ready && budgets.ready && page === 'budgets' && <Budgets key={id ?? 'list'} initialWorkId={id} works={works} workspace={budgets} leaveGuard={leaveGuard}
+      onReceived={(work) => navigate('received', { work })}/>}
+    {budgets.ready && page === 'received' && (() => {
+      const initial = id ? budgets.items.find((item) => item.id === id && item.kind === RECEIVED) : null
+      return initial || !id ? <Received key={id ?? 'new'} initial={initial} create={newReceivedBudget} leaveGuard={leaveGuard}
+        onBack={() => navigate('budgets', { saved: true })} onSave={(work) => budgets.commit([{ id: work.id, work }])}/>
+        : <main className="measurement-main"><p role="status">El borrador aún no está disponible en este dispositivo.</p></main>
+    })()}
     {workspace.ready && page === 'settings' && <Settings onBackup={backup} onRestore={restore} onImport={() => restore()}/>}
     {workspace.ready && page === 'projects' &&
       <WorksList works={works} query={query} onSearch={setQuery}

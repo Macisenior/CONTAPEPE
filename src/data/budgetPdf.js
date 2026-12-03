@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf'
 import { valueLine } from './budgets.js'
+import { INDIVIDUAL, RECEIVED, receivedValue } from './received.js'
 
 const green = '#173a2d'
 const muted = '#53635a'
@@ -15,6 +16,19 @@ export const DOCUMENT_TYPES = {
 export const documentType = (type) => DOCUMENT_TYPES[type] ?? DOCUMENT_TYPES.budget
 
 export function budgetPdfRows(budget) {
+  if (budget.kind === RECEIVED) {
+    const rooms = budget.lines.filter(({ included }) => included).map((line) => {
+      const { cents, quantity, price: rate, items } = receivedValue(line)
+      const label = [clean(line.code), clean(line.concept)].filter(Boolean).join(' - ')
+      const description = clean(line.description) || clean(line.concept)
+      return { label, description, cents,
+        ...(line.mode === INDIVIDUAL && { intro: clean(line.description) }),
+        items: items ? items.map((item) => ({
+          description: clean(item.name), quantity: item.quantity, unit: item.unit, rate: item.price, cents: item.cents,
+        })) : [{ description, quantity, unit: line.unit, rate, cents }] }
+    })
+    return { rooms, groups: rooms.flatMap(({ items }) => items), total: rooms.reduce((sum, row) => sum + row.cents, 0) }
+  }
   const grouped = new Map()
   const rooms = budget.lines.filter(({ included }) => included).map((line) => {
     const valuation = valueLine(line, budget.rate, true)
@@ -72,7 +86,7 @@ export function buildBudgetPdf(budget, date = new Date(), format = 'simple', log
     pdf.setFillColor('#edf3ed')
     pdf.rect(16, y - 5, 178, 9, 'F')
     if (simple) {
-      text('Estancia', 19, y, { bold: true })
+      text(budget.kind === RECEIVED ? 'Partida' : 'Estancia', 19, y, { bold: true })
       text('Descripción del trabajo', 55, y, { bold: true })
     } else {
       text('Descripción del trabajo', 19, y, { bold: true })
@@ -143,6 +157,13 @@ export function buildBudgetPdf(budget, date = new Date(), format = 'simple', log
         if (y > 262) newTablePage()
         text(part, 19, y, { bold: true })
         y += 4.2
+      }
+      if (room.intro) {
+        for (const part of wrap(room.intro, 172)) {
+          if (y > 262) newTablePage()
+          text(part, 19, y)
+          y += 4.2
+        }
       }
       room.items.forEach(writeItem)
       if (y > 264) newTablePage()
