@@ -123,3 +123,7 @@ gcloud storage buckets update gs://NOMBRE_REAL_DEL_BUCKET --cors-file=cors.json
 Cuando se apruebe la publicación, añade en **Settings → Secrets and variables → Actions → Variables** los cinco valores `VITE_FIREBASE_*` de `.env.example`, omitiendo el ID del proyecto, que ya fija el workflow. Son valores de configuración del cliente web y estarán disponibles en la aplicación compilada. Las contraseñas y claves privadas se mantienen fuera de esas variables.
 
 En **Settings → Pages**, selecciona **GitHub Actions** como fuente. En **Actions**, ejecuta manualmente **Publicar CONTAPEPE en GitHub Pages** desde `main`.
+
+## Publicación
+
+Consulta [Publicar CONTAPEPE en Firebase Hosting](PUBLICAR-HOSTING.md).

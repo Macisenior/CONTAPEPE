@@ -1,12 +1,19 @@
 [
   {
-    "origin": [
-      "http://localhost:4173", "http://127.0.0.1:4173",
-      "http://localhost:5173", "http://127.0.0.1:5173",
-      "https://macisenior.github.io"
+    "maxAgeSeconds": 3600,
+    "method": [
+      "GET"
     ],
-    "method": ["GET"],
-    "responseHeader": ["Content-Type"],
-    "maxAgeSeconds": 3600
+    "origin": [
+      "http://localhost:4173",
+      "http://127.0.0.1:4173",
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "https://macisenior.github.io",
+      "https://contapepe.web.app"
+    ],
+    "responseHeader": [
+      "Content-Type"
+    ]
   }
 ]
